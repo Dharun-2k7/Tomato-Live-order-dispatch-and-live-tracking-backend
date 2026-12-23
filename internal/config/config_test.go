@@ -4,6 +4,8 @@ import "testing"
 
 func TestLoad(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://localhost/test")
+	t.Setenv("JWT_SECRET", "test-only-signing-key-32-bytes-long")
+	t.Setenv("EVAL_ENABLED", "")
 	t.Setenv("PORT", "")
 	t.Setenv("DATABASE_MAX_CONNECTIONS", "")
 	cfg, err := Load()
@@ -17,7 +19,7 @@ func TestLoad(t *testing.T) {
 		t.Fatal("incorrect override")
 	}
 	for _, tc := range []struct{ key, value string }{
-		{"DATABASE_URL", ""}, {"PORT", "invalid"}, {"PORT", "0"}, {"PORT", "65536"},
+		{"JWT_SECRET", "short"}, {"EVAL_ENABLED", "yes"}, {"DATABASE_URL", ""}, {"PORT", "invalid"}, {"PORT", "0"}, {"PORT", "65536"},
 		{"DATABASE_MAX_CONNECTIONS", "0"}, {"DATABASE_MAX_CONNECTIONS", "11"},
 	} {
 		t.Run(tc.key+"="+tc.value, func(t *testing.T) {

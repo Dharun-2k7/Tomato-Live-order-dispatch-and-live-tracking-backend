@@ -1,0 +1,89 @@
+package httpapi
+
+import (
+	"errors"
+
+	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/auth"
+	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/config"
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type accounts struct {
+	pool   *pgxpool.Pool
+	tokens auth.Tokens
+}
+
+func Mount(router *gin.Engine, pool *pgxpool.Pool, cfg config.Config) {
+	a := accounts{pool, auth.Tokens{Key: []byte(cfg.JWTSecret)}}
+	docs(router)
+	api := router.Group("/api")
+	api.Use(func(c *gin.Context) { c.Header("Cache-Control", "no-store") })
+	api.POST("/auth/register", validate((*auth.Registration).Valid, a.register))
+	api.POST("/auth/login", validate((*auth.Credentials).Valid, a.login))
+	api.GET("/auth/me", authenticate(a.tokens), a.me)
+	if cfg.EvalEnabled {
+		api.POST("/eval/actors", validate((*auth.ActorRequest).Valid, a.seed))
+	}
+}
+
+func internalError(c *gin.Context) {
+	fail(c, 500, "INTERNAL_ERROR", "Internal server error.")
+}
+
+func (a accounts) register(c *gin.Context, input auth.Registration) {
+	u, err := auth.CreateAccount(c.Request.Context(), a.pool, input)
+	var dbErr *pgconn.PgError
+	if errors.As(err, &dbErr) && dbErr.Code == "23505" && dbErr.ConstraintName == "users_email_key" {
+		fail(c, 409, "EMAIL_TAKEN", "Email is already registered.")
+		return
+	}
+	if err != nil {
+		internalError(c)
+		return
+	}
+	c.JSON(201, u)
+}
+
+func (a accounts) login(c *gin.Context, input auth.Credentials) {
+	u, err := auth.Login(c.Request.Context(), a.pool, input)
+	if errors.Is(err, auth.ErrCredentials) {
+		fail(c, 401, "INVALID_CREDENTIALS", "Invalid email or password.")
+		return
+	}
+	if err != nil {
+		internalError(c)
+		return
+	}
+	token, err := a.tokens.Issue(u.ID, u.Role)
+	if err != nil {
+		internalError(c)
+		return
+	}
+	c.JSON(200, gin.H{"token": token, "user": u})
+}
+
+func (a accounts) me(c *gin.Context) {
+	u := auth.User{ID: c.GetString("subject"), Role: c.GetString("role")}
+	err := a.pool.QueryRow(c.Request.Context(), "SELECT email FROM users WHERE id=$1 AND role=$2", u.ID, u.Role).Scan(&u.Email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		fail(c, 401, "UNAUTHORIZED", "Account unavailable.")
+		return
+	}
+	if err != nil {
+		internalError(c)
+		return
+	}
+	c.JSON(200, u)
+}
+
+func (a accounts) seed(c *gin.Context, r auth.ActorRequest) {
+	actors, err := a.tokens.Seed(c.Request.Context(), a.pool, r)
+	if err != nil {
+		internalError(c)
+		return
+	}
+	c.JSON(200, actors)
+}

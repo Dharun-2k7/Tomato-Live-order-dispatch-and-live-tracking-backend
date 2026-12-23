@@ -33,6 +33,8 @@ func Open(ctx context.Context, c config.Config) (*DB, error) {
 	return &DB{pool: pool}, nil
 }
 
+func (db *DB) Pool() *pgxpool.Pool { return db.pool }
+
 func (db *DB) Close() { db.pool.Close() }
 
 // Initialize runs independently so liveness stays available during a database cold start.

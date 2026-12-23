@@ -1,12 +1,18 @@
 # Tomato Live architecture
 
-## Running in Phase 1
+## Running through Phase 2
 
 ```mermaid
 flowchart LR
     Client -->|HTTPS on Render| Gin
     Gin -->|GET /health| Liveness
     Gin -->|GET /ready| Pool
+    Gin -->|Registration and login| Accounts
+    Gin -->|Bearer token| Verification
+    Verification -->|Current user| Pool
+    Accounts --> Pool
+    Gin -->|Evaluation mode only| Batch
+    Batch --> Pool
     Startup -->|embedded migrations| Pool
     Pool -->|direct TLS on Neon| PostgreSQL
 ```
@@ -17,9 +23,17 @@ The startup goroutine retries migration failures with exponential delay capped a
 
 Readiness checks migration completion and calls postgis_version() within three seconds. The pool replaces unusable connections on demand. A failed request can return 503 before the next succeeds. The pool opens at most five connections by default, keeps zero mandatory idle sessions and retires idle connections after two minutes. An interrupt cancels initialization, drains HTTP for up to ten seconds and closes the pool.
 
-## Planned modules and contract
+## Identity and access
 
-All routes below are pending. The only implemented routes are /health and /ready.
+Users have a UUID and one of four roles. Email and bcrypt hash are either both present or both absent for token-only evaluation identities. A unique normalized email prevents concurrent duplicates. A composite foreign key from each profile to the user ID and role prevents mismatched profiles. The SQL capacity check protects every writer. Seeded rider coordinates and heartbeat occupy one row per rider.
+
+Registration writes the user and profile atomically. Login signs a one-hour HS256 token with the subject, role, issuer, audience, issue time and expiration. Authentication checks the signature, algorithm and claims. /me reloads the matching user. The role and owner middleware are exercised on a test route pending role-specific endpoints. Resource IDs that differ from the actor ID will need a database ownership lookup. Only a trusted local CLI creates test admins.
+
+Evaluation is opt-in, unauthenticated and limited to 1,000 of each role per call. The server queues SQL with pgx.Batch in a single transaction. There is no refresh flow or automatic deletion of expired actors. Keep evaluation disabled outside the competition. See [lesson 2](docs/phase-02.md).
+
+## Endpoint contract
+
+Implemented routes include GET /health, GET /ready, POST /api/auth/register, POST /api/auth/login, GET /api/auth/me, POST /api/eval/actors when enabled, GET /docs and GET /docs/openapi.yaml. Order, payment, location ingestion, offers, tracking and support routes in the table are planned.
 
 | Method and path | Required behavior |
 |---|---|

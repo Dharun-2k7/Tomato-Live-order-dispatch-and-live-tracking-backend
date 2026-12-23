@@ -37,9 +37,11 @@ func run() error {
 	defer db.Close()
 
 	gin.SetMode(gin.ReleaseMode)
+	router := httpapi.Router(db.Ready)
+	httpapi.Mount(router, db.Pool(), cfg)
 	server := &http.Server{
 		Addr:              fmt.Sprintf("0.0.0.0:%d", cfg.Port),
-		Handler:           httpapi.Router(db.Ready),
+		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}

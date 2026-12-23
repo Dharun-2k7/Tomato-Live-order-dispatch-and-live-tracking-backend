@@ -18,6 +18,8 @@ services:
     build: .
     environment:
       PORT: "8080"
+      JWT_SECRET: ${JWT_SECRET:-}
+      EVAL_ENABLED: ${EVAL_ENABLED:-false}
       DATABASE_URL: postgres://tomato:tomato_dev@db:5432/tomato?sslmode=disable
       DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-5}
     ports:
