@@ -10,7 +10,8 @@
 - [x] Database outage produced 200 liveness and 503 readiness. Readiness recovered to 200 after restarting only the database.
 - [x] API restart logged shutdown and left one migration record. In-flight request draining has not been stress tested.
 - [x] CI workflow, Render Free Blueprint, lesson and free deployment instructions prepared.
-- [ ] Verify GitHub Actions and automatic deployment.
+- [x] [GitHub Actions run 51388684212](https://github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/actions/runs/51388684212) passed for 7106f6b, including Linux race tests and Compose recovery.
+- [ ] Verify automatic deployment from main after connecting Render.
 - [ ] Connect free Neon and Render accounts, verify remaining quotas, configure evaluator secrets and test public HTTPS.
 - [ ] Obtain Phase 2 approval.
 
