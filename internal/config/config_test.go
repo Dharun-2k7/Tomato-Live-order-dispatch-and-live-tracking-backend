@@ -1,0 +1,30 @@
+package config
+
+import "testing"
+
+func TestLoad(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://localhost/test")
+	t.Setenv("PORT", "")
+	t.Setenv("DATABASE_MAX_CONNECTIONS", "")
+	cfg, err := Load()
+	if err != nil || cfg.Port != 8080 || cfg.MaxConnections != 5 {
+		t.Fatal("incorrect defaults")
+	}
+	t.Setenv("PORT", "10000")
+	t.Setenv("DATABASE_MAX_CONNECTIONS", "3")
+	cfg, err = Load()
+	if err != nil || cfg.Port != 10000 || cfg.MaxConnections != 3 {
+		t.Fatal("incorrect override")
+	}
+	for _, tc := range []struct{ key, value string }{
+		{"DATABASE_URL", ""}, {"PORT", "invalid"}, {"PORT", "0"}, {"PORT", "65536"},
+		{"DATABASE_MAX_CONNECTIONS", "0"}, {"DATABASE_MAX_CONNECTIONS", "11"},
+	} {
+		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
+			t.Setenv(tc.key, tc.value)
+			if _, err := Load(); err == nil {
+				t.Error("expected invalid configuration")
+			}
+		})
+	}
+}

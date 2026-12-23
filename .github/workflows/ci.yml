@@ -1,0 +1,40 @@
+name: Phase 1 checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Check Go
+        run: |
+          test -z "$(gofmt -l cmd internal migrations)"
+          go vet ./...
+          go test -race ./...
+      - name: Exercise the Docker image and PostGIS
+        run: |
+          docker compose up --build -d
+          wait_ready() {
+            curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8080/ready | jq -e '.status == "ready" and .postgis == "enabled"'
+          }
+          wait_ready
+          docker compose stop db
+          curl -fsS http://localhost:8080/health | jq -e '.status == "ok"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/ready)" = 503
+          docker compose start db
+          wait_ready
+          docker compose restart api
+          wait_ready
+          test "$(docker compose exec -T db psql -U tomato -Atc 'SELECT count(*) FROM schema_migrations')" = 1
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down

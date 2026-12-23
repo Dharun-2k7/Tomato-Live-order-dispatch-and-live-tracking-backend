@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: tomato-live
+    runtime: docker
+    plan: free
+    branch: main
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_MAX_CONNECTIONS
+        value: "5"
+      - key: EVAL_ENABLED
+        value: "true"
+      - key: PAYMENT_WEBHOOK_SECRET
+        sync: false
