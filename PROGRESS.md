@@ -71,12 +71,23 @@
 - [x] Isolated 60-second run with 100 streams delivered 1,200 of 1,200 location updates. Mean 229.34 ms and p95 276.38 ms. No unexpected disconnects or remaining subscriptions.
 - [x] Dispatch regression delivered 300 orders with no failed requests, duplicate assignments or capacity violations. Mean 82.35 ms, p95 404.44 ms.
 - [ ] A benchmark during other checks missed the one-second p95 target at 1,082.06 ms. See [all three measurements](docs/phase-06.md#tracking-benchmark). Hosted performance, remote CI and manual Postman use remain unverified.
-- [ ] Obtain Phase 7 approval.
+- [x] Phase 7 approved.
+
+## Phase 7 · December 25, 2026
+
+- [x] Implemented M7 locally. POST /api/support/ask checks ownership before selection and reloads committed evidence afterward. GET /api/admin/delays provides filtered, paginated evidence without calling an external service.
+- [x] Four read-only tools, shared Phase 6 ETA, configurable delay windows, bounded Gemini selection, local fallback and safe diagnostic fields. No new migration.
+- [x] Local SDK tests covered quota errors, invalid responses, multiple calls, timeout and fabricated text. Real PostGIS tests covered lifecycle, access control, tool argument tampering, delay categories and changes during selection.
+- [x] Docker build, /health, /ready, /docs and Redocly minimal lint passed. The local PowerShell walkthrough exercised all four tools using fallback with a blank key.
+- [x] The existing 300-order regression had zero failures, duplicates or capacity violations. The 100-stream regression delivered 1,200 of 1,200 updates with p95 of 356.73 ms. See [Phase 7 measurements](docs/phase-07.md#local-measurements-on-december-25-2026).
+- [x] The first Linux run caught a premature recovery assertion. Strengthened the test to require expiration and replacement. Three focused reruns passed.
+- [x] Final Go format, vet, uncached tests with PostGIS, build and full Linux race rerun passed. Both unauthenticated support and admin requests returned 401. The opt-in location regression passed with 500 writes, 100 correct final positions and a spatial index scan on the 5 km search.
+- [ ] Verify live Gemini with an eligible unbilled key. No key available. Render, Neon, remote CI and manual Postman use remain unverified.
+- [ ] Obtain Phase 8 approval.
 
 ## Upcoming phases
-- [ ] 7. M7 Gemini tool calls, grounded fallback and operational classifications
 - [ ] 8. Complete mandatory contract checks including /docs, integration tests and simulator
 - [ ] 9. Bonus batching, surge and rate limiting
 - [ ] 10. Final deployment checks and walkthrough
 
-Evaluation actors, signed mock payments, rider pings, offers, assignments and live tracking are available locally. Actual refunds and AI support remain outside Phase 6. See [architecture](ARCHITECTURE.md) for future contracts.
+Evaluation actors, signed mock payments, rider pings, offers, assignments, live tracking, grounded fallback and operational delay reports are available locally. Actual refunds are outside the mock payment contract. See [architecture](ARCHITECTURE.md).

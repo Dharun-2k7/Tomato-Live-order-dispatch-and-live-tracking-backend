@@ -1,6 +1,6 @@
 # Tomato Live architecture
 
-## Running through Phase 6
+## Running through Phase 7
 
 ```mermaid
 flowchart LR
@@ -11,6 +11,14 @@ flowchart LR
     Gin -->|Bearer token| Verification
     Verification -->|Rider and owner| Location
     Verification -->|Order owner or admin| SSE[Tracking gateway]
+    Verification -->|Order owner or admin| Support
+    Verification -->|Admin only| Delays
+    Support -->|Check access and reload facts| Pool
+    Support -->|Optional filtered keywords| Gemini
+    Gemini -->|Proposed tool and topic| Support
+    Delays -->|Page of current facts| Pool
+    Support --> Rules[Local classification and ETA]
+    Delays --> Rules
     PostgreSQL -->|Committed ID notifications| Listener[One direct LISTEN session]
     Listener -->|Wake interested devices| SSE
     SSE -->|Short snapshot queries| Pool
@@ -103,7 +111,7 @@ After interruption, the gateway retries with a delay from one to 30 seconds, rei
 
 ## Endpoint contract
 
-Implemented routes include GET /health, GET /ready, POST /api/auth/register, POST /api/auth/login, GET /api/auth/me, POST /api/eval/actors when enabled, GET /docs and GET /docs/openapi.yaml. The order, payment, location, offer and tracking routes below are implemented. Support remains planned.
+Implemented routes include GET /health, GET /ready, POST /api/auth/register, POST /api/auth/login, GET /api/auth/me, POST /api/eval/actors when enabled, GET /docs and GET /docs/openapi.yaml. The following routes are implemented locally.
 
 | Method and path | Required behavior |
 |---|---|
@@ -117,11 +125,18 @@ Implemented routes include GET /health, GET /ready, POST /api/auth/register, POS
 | GET /api/orders/:id/track | Authorized customer SSE with snapshots, heartbeats, position, status and ETA |
 | POST /api/payments/webhook | id, type payment.succeeded, data {order_id,amount}. Verify X-Signature t=<unix seconds>,v1=<hex HMAC-SHA256(secret, t + "." + raw body)> and deduplicate |
 | POST /api/support/ask | Grounded order answers and delay classification |
+| GET /api/admin/delays | Admin-only evidence and timestamps, filterable by classification with keyset pagination |
 | GET /docs | OpenAPI documentation |
 
-## Future phases
+## How support reads one consistent order
 
-For support, recheck [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), model function calling and [project limits](https://ai.google.dev/gemini-api/docs/rate-limits) before enabling a free-only key. Gemini 3.5 Flash-Lite is a candidate. Use deterministic authorized data lookups and templates for missing credentials, throttling, errors or unsupported models. Avoid transmitting personal details.
+Gin checks identity, role and JSON. The service checks ownership before using any quota, releases the pool connection and passes only recognized question words to an optional selector. Two simultaneous calls per process, a single attempt and an eight-second default deadline bound external work. A busy, missing, unavailable or invalid provider takes the local path. Neither health endpoint depends on Gemini.
+
+The four tool schemas take only a topic. The server pins the order and actor, validates one tool and discards model prose. A fresh SQL statement reads order, active assignment, dispatch history, payment and events together, rechecking ownership before rendering. The Phase 6 tracking query supplies distances and heartbeat time. Its Estimate method clears stale estimates. A status transition during selection is visible if committed before the final statement starts. Later changes appear on the next request or SSE stream.
+
+Go derives the classification and answer locally. The admin route uses the same rules, omits the timeline aggregation and skips the provider. UUID keyset scans bound work per page. Filtered pages may be empty with a continuation cursor. Each page reflects its own read time. No extra table, queue, connection pool or stored model answers are needed.
+
+Use only a project without billing. Recheck [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite), [function calling support](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) and [project limits](https://ai.google.dev/gemini-api/docs/rate-limits) before enabling a key. The server allows only the reviewed model and cannot inspect a project's billing status. See the [pipeline, thresholds and trade-offs](docs/phase-07.md).
 
 ## Free deployment limits
 

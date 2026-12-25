@@ -1,6 +1,6 @@
 # Tomato Live
 
-A Go backend for food delivery. [Phase 6](docs/phase-06.md) streams order updates, rider location and estimated delivery time. Review [dispatch and offers](docs/phase-05.md), [rider locations](docs/phase-04.md), [orders and signed payments](docs/phase-03.md), [authentication](docs/phase-02.md) and [the Go foundation](docs/phase-01.md). See [progress](PROGRESS.md), [architecture](ARCHITECTURE.md) and [AI assistance](AI_USAGE.md).
+A Go backend for food delivery. [Phase 7](docs/phase-07.md) answers order questions and classifies delays using committed PostgreSQL records. [Phase 6](docs/phase-06.md) streams order updates, rider location and estimated delivery time. Review [dispatch and offers](docs/phase-05.md), [rider locations](docs/phase-04.md), [orders and signed payments](docs/phase-03.md), [authentication](docs/phase-02.md) and [the Go foundation](docs/phase-01.md). See [progress](PROGRESS.md), [architecture](ARCHITECTURE.md) and [AI assistance](AI_USAGE.md).
 
 ## Run on Windows
 
@@ -47,6 +47,8 @@ The API listens on all container interfaces. Compose publishes only to localhost
 | POST /api/riders/:id/offers/:offerId/accept | Own JWT, no body. 200 with offer_id and order_id. Deadline reached returns 409 OFFER_EXPIRED |
 | POST /api/orders | Customer JWT and Idempotency-Key. 201 original snapshot, 409 for a changed request under the same key |
 | GET /api/orders/:id | 200 for the owning customer, responsible restaurant, assigned rider or admin |
+| POST /api/support/ask | Owning customer or admin JWT. Send order_id and question. Returns status, answer, ETA, delay reason and source |
+| GET /api/admin/delays | Admin JWT only. Optional classification, limit and cursor query parameters |
 | GET /api/orders/:id/track | Owning customer or admin JWT. 200 text/event-stream with an immediate snapshot, live changes and ETA |
 | POST /api/orders/:id/status | 200 for an authorized transition, 409 for a state conflict |
 | POST /api/payments/webhook | Signed raw JSON. 200 marks paid. Invalid signature 401, duplicate payment 409 |
@@ -87,6 +89,17 @@ curl.exe -N -H "Authorization: Bearer $token" "http://localhost:8080/api/orders/
 ```
 
 Expect `snapshot` immediately, then updates and 15-second heartbeat comments. Reconnect with a valid token for a new snapshot. IDs are local to each connection. Delivery and cancellation end the stream. An active rider silent for 60 seconds has a last-known point marked stale and no reliable ETA. Use the tracking stream for dynamic ETA. The estimate uses ETA_SPEED_KMH=20, ETA_ROAD_MULTIPLIER=1.3 and ETA_PICKUP_SECONDS=120. It has no traffic or routing feed.
+
+### Ask about an order
+
+Use the customer token and order ID from the tracking demo. With no key, expect HTTP 200 and `source: fallback`. Both paths use the same database records, ETA and delay checks. The live Gemini path still needs verification.
+
+```powershell
+$body = @{order_id=$orderId; question='Why is my order late?'} | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/support/ask' -Headers @{Authorization="Bearer $token"} -ContentType 'application/json' -Body $body
+```
+
+For ₹0 use, leave GEMINI_API_KEY empty or select a project **without billing** in [Google AI Studio](https://aistudio.google.com/apikey). Confirm [free pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite), model availability and project limits first. Create a key for that project only. Put it in the ignored .env locally or Render's private Environment settings. Never paste it in Git, Swagger or Postman. Recreate the local API with `docker compose up -d api` or redeploy Render. Defaults are AI_PROVIDER=gemini, AI_ENABLED=true, GEMINI_MODEL=gemini-3.5-flash-lite and AI_TIMEOUT_SECONDS=8. Set AI_ENABLED=false to keep selection local. Use synthetic evaluation data. See the [Phase 7 guide](docs/phase-07.md) for key setup, privacy, admin queries, opt-in verification and interview questions.
 
 ### Test and recover
 
@@ -132,7 +145,7 @@ Press Ctrl+C for graceful shutdown.
 2. Review [Render limits](https://render.com/docs/free) and [Neon limits](https://neon.com/docs/introduction/plans) in the dashboards. Use a free workspace without paid billing or overages. Stop if either provider requires a purchase. Never add a keep-alive job.
 3. In Neon create one **Free** PostgreSQL 17 project. Pick a region close to an available Render Free region. Leave scale-to-zero enabled. Select the default database and owner in Connect. Turn connection pooling off and copy the direct connection URI with TLS enabled. Keep the entire URI private. The hostname should have no `-pooler` suffix.
 4. In Render choose **New → Blueprint**. Authorize access to the GitHub repository, select main and render.yaml. Review the preview for exactly one Docker web service on **Free**. Adjust the service name if unavailable. If changing the region, set it in the Blueprint before creation. Do not add a worker, disk or hosted database.
-5. Set DATABASE_URL to the Neon URI and PAYMENT_WEBHOOK_SECRET to the exact evaluation secret supplied in the competition brief in Render's secret inputs. This shared test value is unsuitable for real payments. The Blueprint sets EVAL_ENABLED=true. This exposes a public, unauthenticated data creation endpoint. Disable it outside evaluation. Render generates JWT_SECRET through the Blueprint. Existing services need a stable random secret of at least 32 bytes. Leave PORT to Render. No Gemini key is needed yet.
+5. Set DATABASE_URL to the Neon URI and PAYMENT_WEBHOOK_SECRET to the exact evaluation secret supplied in the competition brief in Render's secret inputs. This shared test value is unsuitable for real payments. The Blueprint sets EVAL_ENABLED=true. This exposes a public, unauthenticated data creation endpoint. Disable it outside evaluation. Render generates JWT_SECRET through the Blueprint. Existing services need a stable random secret of at least 32 bytes. Leave PORT to Render. GEMINI_API_KEY is optional and omitted from the Blueprint. See [support setup](#ask-about-an-order).
 6. Apply the Blueprint. Check build logs and runtime logs for the listening port and migration completion. The binary applies embedded SQL on startup. In Neon's SQL editor verify `SELECT postgis_version(), version FROM schema_migrations;`. If extension creation fails, check that the selected owner can [enable PostGIS](https://neon.com/docs/extensions/postgis).
 7. Copy the actual HTTPS URL shown by Render. Test both paths below. Allow for a cold start and repeat readiness if the database is still waking up. A green service health check alone does not verify Neon.
 8. Verify the linked branch is main and auto-deploy is set to **After CI Checks Pass**. For the next approved change, compare the GitHub commit SHA with Render's deployed commit and repeat both requests. Keep subsequent migration files backward compatible.

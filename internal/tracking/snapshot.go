@@ -23,7 +23,19 @@ type Snapshot struct {
 	UpdatedAt  *time.Time `json:"location_updated_at"`
 	Stale      bool       `json:"location_stale"`
 	ServerTime time.Time  `json:"server_time"`
+	// Shared with support. The public SSE wire format stays unchanged.
+	RemainingMeters *float64 `json:"-"`
 }
+
+// JourneySQL is the common end of the SELECT for SSE, support and operations.
+// It deliberately excludes rider movements after delivery or cancellation.
+const JourneySQL = `
+        l.last_seen_at,
+        CASE WHEN o.status='READY' THEN ST_Distance(l.position,r.pickup)+ST_Distance(r.pickup,o.delivery_location)
+             WHEN o.status='PICKED_UP' THEN ST_Distance(l.position,o.delivery_location) END
+ FROM orders o JOIN restaurants r ON r.id=o.restaurant_id
+ LEFT JOIN rider_locations l ON l.rider_id=o.rider_id AND o.status IN ('READY','PICKED_UP')
+`
 
 // One statement gives the order, assignment, heartbeat and distances the same view.
 // Never join the rider's subsequent movements onto a completed order.
@@ -40,15 +52,11 @@ func (g *Gateway) Read(ctx context.Context, id string, actor orders.Actor) (Snap
 	}
 	var s Snapshot
 	var owner string
-	var lat, lng, metres *float64
+	var lat, lng *float64
 	err := g.pool.QueryRow(ctx, `
  SELECT o.id,o.customer_id,o.status,o.rider_id,statement_timestamp(),
-        l.last_seen_at,ST_Y(l.position::geometry),ST_X(l.position::geometry),
-        CASE WHEN o.status='READY' THEN ST_Distance(l.position,r.pickup)+ST_Distance(r.pickup,o.delivery_location)
-             WHEN o.status='PICKED_UP' THEN ST_Distance(l.position,o.delivery_location) END
- FROM orders o JOIN restaurants r ON r.id=o.restaurant_id
- LEFT JOIN rider_locations l ON l.rider_id=o.rider_id AND o.status IN ('READY','PICKED_UP')
- WHERE o.id=$1`, id).Scan(&s.OrderID, &owner, &s.Status, &s.RiderID, &s.ServerTime, &s.UpdatedAt, &lat, &lng, &metres)
+        ST_Y(l.position::geometry),ST_X(l.position::geometry),`+JourneySQL+`
+ WHERE o.id=$1`, id).Scan(&s.OrderID, &owner, &s.Status, &s.RiderID, &s.ServerTime, &lat, &lng, &s.UpdatedAt, &s.RemainingMeters)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Snapshot{}, orders.ErrNotFound
 	}
@@ -58,15 +66,24 @@ func (g *Gateway) Read(ctx context.Context, id string, actor orders.Actor) (Snap
 	if actor.Role != "admin" && (actor.Role != "customer" || actor.ID != owner) {
 		return Snapshot{}, orders.ErrForbidden
 	}
-	s.ServerTime = s.ServerTime.UTC()
 	if lat != nil && lng != nil && s.UpdatedAt != nil {
 		s.Location = &Point{*lat, *lng}
+	}
+	s.Estimate(g.eta)
+	return s, nil
+}
+
+func (s *Snapshot) Estimate(eta ETA) {
+	s.ServerTime = s.ServerTime.UTC()
+	if s.UpdatedAt != nil {
 		utc := s.UpdatedAt.UTC()
 		s.UpdatedAt = &utc
 	}
 	s.Stale = s.RiderID != nil && s.Terminal() == "" && (s.UpdatedAt == nil || s.ServerTime.Sub(*s.UpdatedAt) >= time.Minute)
-	s.ETASeconds = g.eta.Seconds(s.Status, metres, s.Stale)
-	return s, nil
+	if s.Stale || s.RiderID == nil || s.Terminal() != "" {
+		s.RemainingMeters = nil
+	}
+	s.ETASeconds = eta.Seconds(s.Status, s.RemainingMeters, s.Stale)
 }
 
 func (s Snapshot) Terminal() string {

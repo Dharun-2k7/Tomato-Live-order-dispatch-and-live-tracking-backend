@@ -9,6 +9,8 @@ import (
 )
 
 type Config struct {
+	AI                      AI
+	Delays                  Thresholds
 	Port                    int
 	DatabaseURL             string
 	MaxConnections          int32
@@ -102,6 +104,9 @@ func Load() (Config, error) {
 			return Config{}, errors.New("PAYMENT_WEBHOOK_TOLERANCE_SECONDS must be a positive integer")
 		}
 		c.WebhookToleranceSeconds = n
+	}
+	if err := c.loadSupport(); err != nil {
+		return Config{}, err
 	}
 	return c, nil
 }

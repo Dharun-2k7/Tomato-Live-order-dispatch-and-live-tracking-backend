@@ -55,3 +55,15 @@ Codex selected a configurable 120-second pickup allowance, 512 streams per proce
 The first integration run could not reach the stopped local database. Starting Docker Desktop and Compose restored access. A schema lint warning was resolved by moving the payload schema inline. The full Go and Linux race suites, Docker build, Redocly lint and a live local curl delivery passed. The demo left evaluation actors and one delivered order in the local volume.
 
 All 1,200 location frames arrived on both final-code runs. During concurrent build and test activity p95 reached 1,082.06 ms, failing the target. The isolated rerun measured 276.38 ms p95, with zero subscriptions remaining and a whole-process goroutine count of 37 before and 38 after. The 300-order dispatch regression measured 404.44 ms p95 and zero duplicate assignments or capacity violations. These are local observations. Public deployment, remote CI and manual Postman interaction remain unverified. Phase 7 awaits approval.
+
+## December 25, 2026 · Phase 7
+
+The user requested grounded support and operational delay classification. Codex reviewed authentication, payment, dispatch, location freshness and the Phase 6 snapshot. It added the two routes, four allowlisted tools, deterministic rendering, threshold configuration, shared journey calculations, tests, OpenAPI examples and the [Phase 7 lesson](docs/phase-07.md).
+
+Codex checked Google's model, pricing and SDK documentation. It chose one Gemini 3.5 Flash-Lite tool selection at most, two concurrent calls per process and a local fallback. Only a filtered question and tool instructions are sent when a provider is enabled. The default operational windows are 20 minutes for each restaurant stage, two minutes for search, ten minutes for pickup and 45 minutes for transit. These are project assumptions. There is no promised delivery deadline in the database.
+
+An injected selector and the official SDK pointed at a local HTTP test server exercised failure, false model prose and hostile argument handling. No Gemini key was available. The opt-in live test skipped. No live Gemini quota, billing or paid hosting was used. The Docker walkthrough created a synthetic customer, restaurant and cancelled mock order in the local volume. All four answers used fallback. Database integration tests use disposable schemas.
+
+The first Linux race suite failed TestRiverRecovery while waiting for a replacement. A row count could include the original pending offer. Codex tightened the test to verify expiry and replacement in the same observation, leaving the worker unchanged. Three focused reruns passed. The dispatch and tracking regressions recorded zero duplicate assignments and all 1,200 SSE updates. The hosted service, live provider and manual Postman steps remain unverified. Phase 8 is pending approval.
+
+Final formatting, vet, uncached Go tests with PostGIS, build and the full Linux Docker race rerun passed. All 500 location writes and the query-plan checks passed. Redocly validated the OpenAPI document. Local /health, /ready, /docs and /docs/openapi.yaml returned HTTP 200. Both new routes returned 401 without a JWT.

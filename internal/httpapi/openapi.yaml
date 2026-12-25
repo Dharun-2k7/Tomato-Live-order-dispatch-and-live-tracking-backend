@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Tomato Live
-  version: 0.6.0
+  version: 0.7.0
   description: Send JSON with Content-Type application/json. All responses include X-Request-ID. Log in, then paste the token alone into Authorize.
 servers:
   - url: /
@@ -465,6 +465,104 @@ paths:
         '409': {$ref: '#/components/responses/PaymentConflict'}
         '422': {$ref: '#/components/responses/PaymentInput'}
         '500': {$ref: '#/components/responses/Internal'}
+  /api/support/ask:
+    post:
+      summary: Ask about an order you own, or any order as admin
+      operationId: askSupport
+      description: Read-only. The source identifies how the tool was chosen. Go renders facts from the authorized order in both cases. Use synthetic questions without personal details.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id, question]
+              additionalProperties: false
+              properties:
+                order_id: {type: string, format: uuid}
+                question: {type: string, minLength: 1, maxLength: 500, pattern: '\S'}
+            example: {order_id: 28e59a27-fde2-4b00-8e6b-ac8d39ad73c0, question: 'Where is my order?'}
+      responses:
+        '200':
+          description: Current committed order facts. An unavailable ETA is null.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SupportAnswer'}
+              examples:
+                gemini:
+                  summary: Illustrative response after a validated Gemini call
+                  value:
+                    order_id: 28e59a27-fde2-4b00-8e6b-ac8d39ad73c0
+                    answer: Your order has been picked up and is on the way. The rider is online. About 2.1 km remain by straight-line distance across the remaining stops. Estimated delivery in about 9 minutes.
+                    status: PICKED_UP
+                    eta_seconds: 492
+                    delay_reason: ON_TIME
+                    source: gemini
+                fallback:
+                  summary: Deterministic local selection
+                  value:
+                    order_id: 28e59a27-fde2-4b00-8e6b-ac8d39ad73c0
+                    answer: Your order was placed. Payment confirmation is pending. A rider location and delivery estimate are unavailable.
+                    status: PLACED
+                    eta_seconds: null
+                    delay_reason: PAYMENT_PENDING
+                    source: fallback
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/MissingOrder'}
+        '422': {$ref: '#/components/responses/Invalid'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/admin/delays:
+    get:
+      summary: List current order classifications and supporting evidence as admin
+      operationId: listDelays
+      description: Ordered by UUID. A filtered page examines up to 200 orders and may be empty. Repeat with next_cursor until it is absent.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: query, name: cursor, schema: {type: string, format: uuid}}
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - in: query
+          name: classification
+          schema: {$ref: '#/components/schemas/Classification'}
+      responses:
+        '200':
+          description: Current classifications computed locally without AI
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [delays]
+                properties:
+                  delays: {type: array, items: {$ref: '#/components/schemas/DelayReport'}}
+                  next_cursor: {type: string, format: uuid}
+              example:
+                delays:
+                  - order_id: 28e59a27-fde2-4b00-8e6b-ac8d39ad73c0
+                    status: ACCEPTED
+                    created_at: '2026-12-25T10:00:00Z'
+                    paid_at: '2026-12-25T10:01:00Z'
+                    status_at: '2026-12-25T10:02:00Z'
+                    assigned_at: null
+                    location_updated_at: null
+                    last_offer_expired_at: null
+                    eta_seconds: null
+                    as_of: '2026-12-25T10:23:00Z'
+                    classification: RESTAURANT_DELAY
+                    over_threshold_seconds: 60
+                    evidence: Order still accepted beyond preparation threshold.
+                    explanation: The restaurant has not marked the food ready within the usual preparation window.
+        '400':
+          description: Invalid filter, cursor, limit or repeated parameter
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /docs:
     get:
       operationId: swaggerUI
@@ -495,6 +593,38 @@ components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
   schemas:
+    Classification:
+      type: string
+      description: ON_TIME means no current review signal. UNKNOWN means insufficient evidence. Delivered and cancelled are terminal outcomes.
+      enum: [PAYMENT_PENDING, RESTAURANT_DELAY, RIDER_UNAVAILABLE, OFFER_TIMEOUT, RIDER_OFFLINE, PICKUP_DELAY, DELIVERY_DELAY, ON_TIME, UNKNOWN, DELIVERED, CANCELLED]
+    SupportAnswer:
+      type: object
+      required: [order_id, answer, status, eta_seconds, delay_reason, source]
+      properties:
+        order_id: {type: string, format: uuid}
+        answer: {type: string}
+        status: {$ref: '#/components/schemas/Status'}
+        eta_seconds: {type: integer, minimum: 0, nullable: true}
+        delay_reason: {$ref: '#/components/schemas/Classification'}
+        source: {type: string, enum: [gemini, fallback]}
+    DelayReport:
+      type: object
+      required: [order_id, status, created_at, status_at, paid_at, assigned_at, location_updated_at, last_offer_expired_at, as_of, eta_seconds, classification, evidence, explanation]
+      properties:
+        order_id: {type: string, format: uuid}
+        status: {$ref: '#/components/schemas/Status'}
+        created_at: {type: string, format: date-time}
+        status_at: {type: string, format: date-time, nullable: true}
+        paid_at: {type: string, format: date-time, nullable: true}
+        assigned_at: {type: string, format: date-time, nullable: true}
+        location_updated_at: {type: string, format: date-time, nullable: true}
+        last_offer_expired_at: {type: string, format: date-time, nullable: true}
+        as_of: {type: string, format: date-time}
+        eta_seconds: {type: integer, nullable: true, minimum: 0}
+        classification: {$ref: '#/components/schemas/Classification'}
+        evidence: {type: string}
+        explanation: {type: string}
+        over_threshold_seconds: {type: integer, minimum: 0, description: Elapsed time beyond a review window. Delivery lateness cannot be predicted.}
     Offer:
       type: object
       required: [offer_id, order_id]

@@ -8,6 +8,7 @@ import (
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/dispatch"
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/locations"
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/orders"
+	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/support"
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/tracking"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
@@ -26,6 +27,11 @@ type Services struct {
 }
 
 func Mount(router *gin.Engine, pool *pgxpool.Pool, cfg config.Config) (*Services, error) {
+	provider, unavailable := support.NewProvider(cfg.AI)
+	return mountWithSupport(router, pool, cfg, support.New(pool, cfg, provider, unavailable))
+}
+
+func mountWithSupport(router *gin.Engine, pool *pgxpool.Pool, cfg config.Config, help *support.Service) (*Services, error) {
 	service, err := dispatch.New(pool, cfg)
 	if err != nil {
 		return nil, err
@@ -37,6 +43,9 @@ func Mount(router *gin.Engine, pool *pgxpool.Pool, cfg config.Config) (*Services
 	api.POST("/auth/register", validate((*auth.Registration).Valid, a.register))
 	api.POST("/auth/login", validate((*auth.Credentials).Valid, a.login))
 	api.GET("/auth/me", authenticate(a.tokens), a.me)
+	assistance := supportAPI{help}
+	api.POST("/support/ask", authenticate(a.tokens), requireRole("customer", "admin"), validate((*question).valid, assistance.ask))
+	api.GET("/admin/delays", authenticate(a.tokens), requireRole("admin"), assistance.delays)
 	if cfg.EvalEnabled {
 		api.POST("/eval/actors", validate((*auth.ActorRequest).Valid, a.seed))
 	}

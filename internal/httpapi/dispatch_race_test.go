@@ -304,7 +304,13 @@ func TestRiverRecovery(t *testing.T) {
 	l.exec(t, "UPDATE orders SET updated_at=now()-interval '1 minute' WHERE id=$1", stranded)
 	l.pool.Reset()
 	startWorker(t, l.pool)
-	waitFor(t, l, "SELECT count(*)=3 FROM dispatch_offers WHERE status='PENDING'")
+	// Three pending rows can briefly include the old offer before recovery
+	// expires it. Wait for the replacement as well as the other two orders.
+	waitFor(t, l, `SELECT
+		(SELECT count(*)=3 FROM dispatch_offers WHERE status='PENDING')
+		AND EXISTS (SELECT 1 FROM dispatch_offers WHERE id=$1 AND status='EXPIRED')
+		AND EXISTS (SELECT 1 FROM dispatch_offers WHERE order_id=$2 AND rider_id=$3 AND status='PENDING')`,
+		offer, id, l.otherRider.ID)
 	l.pending(t, id, l.otherRider)
 	l.checkCounters(t)
 	// Drop a connection belonging only to this test and reconnect with workers running.
