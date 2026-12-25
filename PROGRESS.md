@@ -37,10 +37,20 @@
 - [x] go fmt, go vet, go test, go build, Linux Docker go test -race and Redocly minimal lint passed. Compose applied three migrations and returned ready.
 - [x] Tested the Go signer and PowerShell lab on localhost. After an API restart, the original 201 body matched byte for byte, GET retained READY and a replay returned 409. Paid cancellation returned REFUND_REQUIRED.
 - [ ] Phase 3 remote CI, cloud deployment and manual Postman or interactive Swagger testing remain unverified.
-- [ ] Obtain Phase 4 approval.
+- [x] Phase 4 approved.
+
+## Phase 4 · December 24, 2026
+
+- [x] M3 implemented locally. The rider-only POST endpoint verifies ownership and performs one conditional PostGIS UPSERT. The existing migration 002 provides all required fields and the GiST index.
+- [x] Internal search covers distance in metres, a configurable radius and limit, tie-breaking, prior exclusions, free capacity and a strict heartbeat age below 60 seconds. An assigned-order snapshot is available internally.
+- [x] Controlled 59/60/61-second boundaries, reactivation, 40 concurrent updates, missing location, input errors, access control and Phase 1–3 regressions passed.
+- [x] Go formatting, vet, tests, build, Linux Docker race tests, offline OpenAPI validation and local Compose smoke checks passed.
+- [x] Corrected benchmark run. 100 riders, 500 successful updates, zero failures, 20.00/s over 25 seconds, mean 99.68 ms, P95 165.81 ms. Verified 100 latest rows and 100 final coordinate pairs.
+- [x] EXPLAIN ANALYZE on 10,000 synthetic stationary points used GiST at 5 km and a different plan at 100 km. See [the full results](docs/phase-04.md).
+- [ ] Hosted performance, 1,000 and 10,000 moving riders, remote CI and manual Postman/Swagger interaction remain unverified.
+- [ ] Obtain Phase 5 approval.
 
 ## Upcoming phases
-- [ ] 4. Rider location ingestion and nearest search
 - [ ] 5. River dispatch, delivery offers and capacity
 - [ ] 6. SSE tracking and ETA
 - [ ] 7. M7 Gemini tool calls, grounded fallback and operational classifications

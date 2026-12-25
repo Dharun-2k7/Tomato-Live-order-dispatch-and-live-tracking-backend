@@ -5,6 +5,7 @@ import (
 
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/auth"
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/config"
+	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/locations"
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/orders"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
@@ -28,6 +29,9 @@ func Mount(router *gin.Engine, pool *pgxpool.Pool, cfg config.Config) {
 	if cfg.EvalEnabled {
 		api.POST("/eval/actors", validate((*auth.ActorRequest).Valid, a.seed))
 	}
+
+	api.POST("/riders/:id/location", authenticate(a.tokens), requireRole("rider"), requireOwner("id"),
+		updateLocation(locations.Store{Pool: pool}))
 
 	o := orderAPI{store: orders.Store{Pool: pool}}
 	group := api.Group("/orders", authenticate(a.tokens))

@@ -1,6 +1,6 @@
 # Tomato Live architecture
 
-## Running through Phase 3
+## Running through Phase 4
 
 ```mermaid
 flowchart LR
@@ -9,6 +9,9 @@ flowchart LR
     Gin -->|GET /ready| Pool
     Gin -->|Registration and login| Accounts
     Gin -->|Bearer token| Verification
+    Verification -->|Rider and owner| Location
+    Location -->|One conditional UPSERT| Pool
+    Nearest[Internal rider search] -->|Distance and eligibility| Pool
     Verification -->|Current user| Pool
     Accounts --> Pool
     Verification -->|Order endpoints| Orders
@@ -60,6 +63,14 @@ stateDiagram-v2
 **Payment.** The server verifies a timestamped HMAC over the original bytes before decoding. The tolerance defaults to 300 seconds in either direction. The payment table enforces unique provider event IDs and a single success per order. Only committed successes consume event IDs. PAID still requires restaurant acceptance. If cancellation commits first, a later signed success receives 409 and is not recorded. If payment commits first, cancellation records REFUND_REQUIRED. Refund execution and real payment reconciliation are outside the mock. The signing key comes from the environment and must be separate from the JWT secret.
 
 See [Phase 3](docs/phase-03.md) for the exact request contract, SQL and walkthrough.
+
+## Rider heartbeats and discovery
+
+The Phase 2 table already has the required primary and foreign key rider_id, geography(Point,4326) position, timestamptz last_seen_at and rider_locations_geo GiST index. The Phase 4 API uses one statement per valid ping, updating only the latest row. PostgreSQL timestamps the statement before row-lock waits. The update requires a strictly newer timestamp. Database receipt order is the available ordering signal because the client supplies no sequence or measurement time.
+
+The search joins locations to rider capacity, applies a strict age below 60 seconds, excludes previously offered UUIDs, and filters by ST_DWithin. The result includes geodesic distance in metres and is ordered by ST_Distance then rider UUID. The caller can supply a radius, candidate limit, exclusions and a pgx pool or transaction. A 5 km search on a synthetic 10,000-point grid used GiST, while a 100 km search covering the whole grid used other indexes and a sequential scan. See the [measurement details](docs/phase-04.md).
+
+Reading a candidate conveys no right to its remaining capacity. Phase 5 must lock and recheck before reserving. Location writes do not update counters. LatestForOrder reads the latest assigned position internally. Future tracking must authorize locations and report freshness. There is no public location list.
 
 ## Endpoint contract
 

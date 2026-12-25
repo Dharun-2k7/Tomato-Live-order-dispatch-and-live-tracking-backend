@@ -27,3 +27,11 @@ Codex used a deferred order foreign key to reserve each idempotency key first, s
 PowerShell's local execution policy blocked a proposed .ps1 signer. Codex replaced it with a Go command and tested signed requests without changing the policy. The local evaluation setting is in ignored .env. The literal evaluation secret was removed from the current README, but earlier commits still contain it. It must never be reused for real payments.
 
 Verified locally with Go checks, isolated PostgreSQL and PostGIS tests, Linux race detection, offline OpenAPI lint, a Docker build and live API restarts. The live demos left two cancelled sample orders and test accounts in the local database. Automated tests remove their own schemas. Phase 3 has no verified remote deployment or remote CI result. Learner review and Phase 4 approval remain pending.
+
+## December 24, 2026 · Phase 4
+
+The learner specified the rider-only ping contract, offline boundary, search, benchmark, architecture and phase limits. Codex reviewed the existing schema, authorization and actor seeding, explained the design, and implemented location writes, internal search and tracking snapshots, tests, measurements, OpenAPI and the learning guide. The existing Phase 2 geography table and index were reused. No migration, new service or Go dependency was added. Reference checks used the PostGIS ST_DWithin and ST_Distance documentation and PostgreSQL timestamp semantics.
+
+Codex used database statement time for ordering, a strict 60-second freshness cutoff, a default 5 km radius and ten candidates, with rider UUID as the distance tie-breaker. It ran real database tests in disposable schemas, a local HTTP benchmark, two EXPLAIN ANALYZE queries, Go checks and the Linux race detector. The first benchmark failed its final-coordinate assertion after comparing rounded JSON to unrounded floating-point arithmetic. The corrected test verifies both coordinates per UUID at transmitted precision. Only the corrected results appear in PROGRESS.md.
+
+The live Compose walkthrough created two riders, one restaurant and one customer in the local database. It verified accepted pings, role and owner failures, input errors and a single final position. No hosted test, manual Postman session, Phase 5 worker or assignment implementation was attempted. Learner review and Phase 5 approval remain pending.

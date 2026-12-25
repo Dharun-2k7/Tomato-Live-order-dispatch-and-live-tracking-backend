@@ -1,6 +1,6 @@
 # Tomato Live
 
-A Go backend for food delivery. [Orders, payments and idempotency](docs/phase-03.md). See [progress](PROGRESS.md), [architecture](ARCHITECTURE.md) and [AI assistance](AI_USAGE.md).
+A Go backend for food delivery. [Orders, payments and idempotency](docs/phase-03.md), [Rider locations and PostGIS](docs/phase-04.md). See [progress](PROGRESS.md), [architecture](ARCHITECTURE.md) and [AI assistance](AI_USAGE.md).
 
 ## Run on Windows
 
@@ -42,6 +42,7 @@ The API listens on all container interfaces. Compose publishes only to localhost
 | POST /api/auth/login | 200 with token and user, invalid credentials return 401 |
 | GET /api/auth/me | 200 with the current identity, requires Authorization Bearer |
 | POST /api/eval/actors | 200 when explicitly enabled, otherwise 404 |
+| POST /api/riders/:id/location | Rider's own JWT and JSON lat/lng. 200 with rider_id, updated and updated_at |
 | POST /api/orders | Customer JWT and Idempotency-Key. 201 original snapshot, 409 for a changed request under the same key |
 | GET /api/orders/:id | 200 for the owning customer, responsible restaurant, assigned rider or admin |
 | POST /api/orders/:id/status | 200 for an authorized transition, 409 for a state conflict |
@@ -49,6 +50,14 @@ The API listens on all container interfaces. Compose publishes only to localhost
 | Unknown path | 404 with error.code NOT_FOUND |
 
 Wait for the migration completion log before expecting readiness. Use `docker compose logs db` for database errors.
+
+### Rider location demo
+
+Log in as a rider or use a local evaluation rider. Use that rider's UUID in the path and its bearer token. Send `{"lat":12.9716,"lng":77.5946}` every five seconds. Successful writes replace the previous point. A superseded ping returns 200 with updated=false and updated_at=null. Only the database sets timestamps.
+
+The internal search defaults to 5,000 metres and ten candidates. It filters out full, excluded, missing and stale riders and sorts by distance then UUID. Age 60 seconds is already offline. The search never assigns or reserves a rider. No public location listing exists.
+
+The [Phase 4 guide](docs/phase-04.md) includes PowerShell and Postman instructions, test SQL and a reproducible benchmark. Locally, 100 simulated riders made 500 successful HTTP updates over 25 seconds with 100 stored rows. This tests the offered 20 writes/s on this setup. Higher rates and hosted performance are unverified.
 
 ### Order and payment demo
 

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Tomato Live
-  version: 0.3.0
+  version: 0.4.0
   description: Send JSON with Content-Type application/json. All responses include X-Request-ID. Log in, then paste the token alone into Authorize.
 servers:
   - url: /
@@ -167,6 +167,48 @@ paths:
                 customers: [{id: c4d47369-1e80-406b-b855-b745d955c07d, token: jwt-token}]
         '400': {$ref: '#/components/responses/BadRequest'}
         '404': {$ref: '#/components/responses/Disabled'}
+        '422': {$ref: '#/components/responses/Invalid'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/riders/{id}/location:
+    post:
+      operationId: updateRiderLocation
+      summary: Send the authenticated rider's current location
+      description: Send a ping every five seconds. The database sets the heartbeat time. An older or tied ping returns updated=false and updated_at=null. A rider is offline when the last heartbeat is at least 60 seconds old.
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Rider UUID matching the JWT subject
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Point'}
+            example: {lat: 12.9716, lng: 77.5946}
+      responses:
+        '200':
+          description: Stored the heartbeat or ignored a superseded write
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rider_id, updated, updated_at]
+                properties:
+                  rider_id: {type: string, format: uuid}
+                  updated: {type: boolean}
+                  updated_at: {type: string, format: date-time, nullable: true}
+              example: {rider_id: 42b103fe-95b7-4bf0-86d5-28a159882118, updated: true, updated_at: '2026-12-24T12:00:00Z'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: Rider profile missing
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: {code: RIDER_NOT_FOUND, message: Rider profile not found., request_id: example-id}}
         '422': {$ref: '#/components/responses/Invalid'}
         '500': {$ref: '#/components/responses/Internal'}
   /api/orders:
