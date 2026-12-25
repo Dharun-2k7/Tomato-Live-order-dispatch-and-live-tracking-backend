@@ -22,7 +22,11 @@ func (q *question) valid() bool {
 type supportAPI struct{ service *support.Service }
 
 func (a supportAPI) ask(c *gin.Context, q question) {
-	out, err := a.service.Ask(c.Request.Context(), currentActor(c), q.OrderID, q.Question, c.Writer.Header().Get("X-Request-ID"))
+	service := a.service
+	if c.GetHeader("X-Support-Mode") == "fallback" {
+		service = service.LocalOnly()
+	}
+	out, err := service.Ask(c.Request.Context(), currentActor(c), q.OrderID, q.Question, c.Writer.Header().Get("X-Request-ID"))
 	if err != nil {
 		orderError(c, err)
 		return

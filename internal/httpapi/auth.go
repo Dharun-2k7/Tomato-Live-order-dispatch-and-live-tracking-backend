@@ -47,6 +47,7 @@ func mountWithSupport(router *gin.Engine, pool *pgxpool.Pool, cfg config.Config,
 	api.POST("/support/ask", authenticate(a.tokens), requireRole("customer", "admin"), validate((*question).valid, assistance.ask))
 	api.GET("/admin/delays", authenticate(a.tokens), requireRole("admin"), assistance.delays)
 	if cfg.EvalEnabled {
+		api.GET("/eval/pickup", authenticate(a.tokens), requireRole("restaurant"), a.pickup)
 		api.POST("/eval/actors", validate((*auth.ActorRequest).Valid, a.seed))
 	}
 
@@ -126,4 +127,17 @@ func (a accounts) seed(c *gin.Context, r auth.ActorRequest) {
 		return
 	}
 	c.JSON(200, actors)
+}
+
+// Only return the signed-in restaurant's point. Keep the evaluator's seed JSON unchanged.
+func (a accounts) pickup(c *gin.Context) {
+	var lat, lng float64
+	err := a.pool.QueryRow(c.Request.Context(),
+		"SELECT ST_Y(pickup::geometry), ST_X(pickup::geometry) FROM restaurants WHERE id=$1",
+		c.GetString("subject")).Scan(&lat, &lng)
+	if err != nil {
+		internalError(c)
+		return
+	}
+	c.JSON(200, gin.H{"lat": lat, "lng": lng})
 }

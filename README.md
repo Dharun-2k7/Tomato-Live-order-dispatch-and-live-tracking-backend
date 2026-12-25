@@ -1,5 +1,7 @@
 # Tomato Live
 
+[Phase 8](docs/phase-08.md) adds a standalone HTTP/SSE simulator, competition contract checks and a separate read-only database audit. The local evaluation created 300 orders across 120 seconds with 100 moving riders. It delivered 254 in that window and 46 during drain. See the [measurements and limitations](docs/phase-08.md#local-results--december-25-2026).
+
 A Go backend for food delivery. [Phase 7](docs/phase-07.md) answers order questions and classifies delays using committed PostgreSQL records. [Phase 6](docs/phase-06.md) streams order updates, rider location and estimated delivery time. Review [dispatch and offers](docs/phase-05.md), [rider locations](docs/phase-04.md), [orders and signed payments](docs/phase-03.md), [authentication](docs/phase-02.md) and [the Go foundation](docs/phase-01.md). See [progress](PROGRESS.md), [architecture](ARCHITECTURE.md) and [AI assistance](AI_USAGE.md).
 
 ## Run on Windows
@@ -100,6 +102,27 @@ Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/support/ask' -Hea
 ```
 
 For ₹0 use, leave GEMINI_API_KEY empty or select a project **without billing** in [Google AI Studio](https://aistudio.google.com/apikey). Confirm [free pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite), model availability and project limits first. Create a key for that project only. Put it in the ignored .env locally or Render's private Environment settings. Never paste it in Git, Swagger or Postman. Recreate the local API with `docker compose up -d api` or redeploy Render. Defaults are AI_PROVIDER=gemini, AI_ENABLED=true, GEMINI_MODEL=gemini-3.5-flash-lite and AI_TIMEOUT_SECONDS=8. Set AI_ENABLED=false to keep selection local. Use synthetic evaluation data. See the [Phase 7 guide](docs/phase-07.md) for key setup, privacy, admin queries, opt-in verification and interview questions.
+
+### Exercise the running API
+
+Use an isolated **local** database. The simulator creates persistent synthetic actors, orders and mock payments. See the [isolated Windows walkthrough](docs/phase-08.md#local-setup-on-windows-11) to keep your ordinary development volume separate. With the default localhost:8080 stack, run the following after generating .env as above.
+
+```powershell
+$env:EVAL_ENABLED = 'true'
+$env:AI_ENABLED = 'false'
+$env:PAYMENT_WEBHOOK_SECRET = ((Get-Content .env | Where-Object { $_ -like 'PAYMENT_WEBHOOK_SECRET=*' }) -split '=',2)[1]
+docker compose up --build -d
+curl.exe --retry 20 --retry-all-errors --retry-delay 1 -fsS http://localhost:8080/ready
+go run ./cmd/simulator --mode smoke --lat 13.9716
+go run ./cmd/simulator --mode standard --lat 13.7716
+go run ./cmd/simulator --mode evaluation --lat 13.1716
+go run ./cmd/simulator --mode race --lat 13.5716
+go run ./cmd/simulator --mode recovery --lat 13.3716
+```
+
+The different latitudes keep recent riders out of subsequent runs. Wait at least 60 seconds before repeating a successful run at the same centre. The CLI reads the payment secret from its environment. It uses the public API and requests local-only support selection. It never connects to PostgreSQL. Each run prints endpoint latency and writes a new file under ignored reports/. Review the report even when the CLI returns a failure. Disable evaluation after testing.
+
+Run `go run ./cmd/simulator --help` for all flags. GNU Make shortcuts include `make smoke-test`, `make simulate`, `make load-test`, `make race-test` and `make contract-test`. The last two need TEST_DATABASE_URL. See the [verification commands](docs/phase-08.md#automated-verification) for Windows equivalents, Linux race instrumentation and the optional local audit.
 
 ### Test and recover
 

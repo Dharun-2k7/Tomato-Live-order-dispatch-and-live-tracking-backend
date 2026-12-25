@@ -1,6 +1,6 @@
 # Tomato Live architecture
 
-## Running through Phase 7
+## Running through Phase 8
 
 ```mermaid
 flowchart LR
@@ -127,6 +127,15 @@ Implemented routes include GET /health, GET /ready, POST /api/auth/register, POS
 | POST /api/support/ask | Grounded order answers and delay classification |
 | GET /api/admin/delays | Admin-only evidence and timestamps, filterable by classification with keyset pagination |
 | GET /docs | OpenAPI documentation |
+| GET /api/eval/pickup | Evaluation only. Restaurant JWT reads its own pickup coordinates. Actor JSON remains unchanged. |
+
+## Simulator and independent checks
+
+The [Phase 8 simulator](docs/phase-08.md) runs as a separate client on the developer machine. It needs no database connection or cloud provider. The CLI creates evaluation actors and uses the restaurant's signed identity to obtain its actual pickup coordinates. It calls support with `X-Support-Mode: fallback` to bypass inference while retaining authentication, ownership checks and the normal tools. The header is optional for all existing clients.
+
+A bounded channel feeds order workers. Rider loops move and poll independently, while a semaphore limits concurrent short requests. A separate cap controls customer streams. The client correlates pings with SSE frames by rider ID and database heartbeat timestamp. A fixed generation cutoff, explicit drain and shutdown joins keep incomplete work visible. The service keeps the same River queue, locks, constraints, deadlines, migrations and deployment footprint.
+
+Reports contain a random run UUID also embedded in the idempotency keys. The optional local TestSimulationAudit reads one repeatable-read, read-only PostgreSQL snapshot. It checks payments, terminal states, assignment timing and slot occupancy against the report. Client latency includes polling. Server event timestamps provide a separate measure of dispatch. In-process race tests use dedicated schemas and can exercise rollback, row locking and worker recovery beyond the visibility of a public client.
 
 ## How support reads one consistent order
 

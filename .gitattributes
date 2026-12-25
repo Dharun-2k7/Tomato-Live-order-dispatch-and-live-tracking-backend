@@ -1,0 +1,2 @@
+# The embedded API specification is checked line by line on every platform.
+internal/httpapi/openapi.yaml text eol=lf

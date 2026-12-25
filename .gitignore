@@ -5,5 +5,7 @@
 /api
 *.test
 coverage.out
+/reports/
+/simulator
 .idea/
 .vscode/

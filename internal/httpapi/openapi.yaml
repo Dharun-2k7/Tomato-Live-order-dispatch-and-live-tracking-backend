@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Tomato Live
-  version: 0.7.0
+  version: 0.8.0
   description: Send JSON with Content-Type application/json. All responses include X-Request-ID. Log in, then paste the token alone into Authorize.
 servers:
   - url: /
@@ -121,6 +121,21 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/User'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/eval/pickup:
+    get:
+      operationId: evaluationPickup
+      summary: Read the signed-in restaurant's own pickup point in evaluation mode
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Restaurant pickup coordinates
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Point'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Disabled'}
         '500': {$ref: '#/components/responses/Internal'}
   /api/eval/actors:
     post:
@@ -469,6 +484,11 @@ paths:
     post:
       summary: Ask about an order you own, or any order as admin
       operationId: askSupport
+      parameters:
+        - in: header
+          name: X-Support-Mode
+          description: Select fallback to avoid external provider calls.
+          schema: {type: string, enum: [fallback]}
       description: Read-only. The source identifies how the tool was chosen. Go renders facts from the authorized order in both cases. Use synthetic questions without personal details.
       security: [{bearerAuth: []}]
       requestBody:

@@ -33,6 +33,13 @@ func New(pool *pgxpool.Pool, c config.Config, provider Provider, unavailable str
 		thresholds: c.Delays, timeout: c.AI.Timeout, provider: provider, unavailable: unavailable, slots: make(chan struct{}, 2)}
 }
 
+// LocalOnly copies the service for one request without changing other callers.
+func (s Service) LocalOnly() *Service {
+	s.provider = nil
+	s.unavailable = "local_only"
+	return &s
+}
+
 func (s *Service) choose(ctx context.Context, question string) (selection, string) {
 	safe := safeQuestion(question)
 	if safe == "" {

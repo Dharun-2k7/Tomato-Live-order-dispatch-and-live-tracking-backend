@@ -83,10 +83,21 @@
 - [x] The first Linux run caught a premature recovery assertion. Strengthened the test to require expiration and replacement. Three focused reruns passed.
 - [x] Final Go format, vet, uncached tests with PostGIS, build and full Linux race rerun passed. Both unauthenticated support and admin requests returned 401. The opt-in location regression passed with 500 writes, 100 correct final positions and a spatial index scan on the 5 km search.
 - [ ] Verify live Gemini with an eligible unbilled key. No key available. Render, Neon, remote CI and manual Postman use remain unverified.
-- [ ] Obtain Phase 8 approval.
+- [x] Phase 8 approved.
+
+## Phase 8 · December 25, 2026
+
+- [x] G1 extended. Real PostgreSQL, PostGIS and River tests cover competing creation, payment, dispatch, acceptance, cancellation, expiry and slot release.
+- [x] G2 implemented. Standalone HTTP and SSE simulator with five modes, configurable movement, bounded concurrency, fixed generation window, drain, console and JSON output.
+- [x] Local contract checks for all 11 required endpoints, fallback-only support, OpenAPI 0.8.0, Docker builds, native Go format, vet, uncached tests and build, full Linux race run including a loopback simulator smoke test.
+- [x] Smoke, standard, evaluation, contention and recovery scenarios completed. Evaluation created 300 orders in 120 seconds, delivered 254 during generation and 46 during drain. All 200 standard orders also completed.
+- [x] All six local report audits passed after correcting the audit query. No duplicate assignments, negative counters, capacity violations, accepted expired offers or unpaid assignments were found. The evaluation database offer p95 was 77.57 ms. Live ping to SSE p95 was 11.17 ms for 173 matched frames.
+- [x] [Full results](docs/phase-08.md#local-results--december-25-2026) include the original smoke measurement issue, rerun, deliberate contention, environment and interpretation limits.
+- [x] Earlier opt-in regressions also passed. All 300 dispatches, 500 location writes and 1,200 expected tracking frames succeeded. Tracking p95 was 346.82 ms with zero subscriptions remaining.
+- [ ] Hosting, remote CI and live Gemini remain unverified. No remote load testing authorized.
+- [ ] Obtain Phase 9 approval.
 
 ## Upcoming phases
-- [ ] 8. Complete mandatory contract checks including /docs, integration tests and simulator
 - [ ] 9. Bonus batching, surge and rate limiting
 - [ ] 10. Final deployment checks and walkthrough
 

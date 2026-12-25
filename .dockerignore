@@ -3,6 +3,7 @@
 !go.sum
 !cmd/
 !cmd/**
+cmd/simulator/
 !internal/
 !internal/**
 !migrations/
