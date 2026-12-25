@@ -1,6 +1,6 @@
 # Tomato Live architecture
 
-## Running through Phase 2
+## Running through Phase 3
 
 ```mermaid
 flowchart LR
@@ -11,6 +11,10 @@ flowchart LR
     Gin -->|Bearer token| Verification
     Verification -->|Current user| Pool
     Accounts --> Pool
+    Verification -->|Order endpoints| Orders
+    Gin -->|Raw bytes and signature| Webhook
+    Webhook -->|Verified payment| Orders
+    Orders -->|Transactions| Pool
     Gin -->|Evaluation mode only| Batch
     Batch --> Pool
     Startup -->|embedded migrations| Pool
@@ -21,19 +25,45 @@ One stateless Go binary runs in Docker. Compose supplies local PostGIS. The Rend
 
 The startup goroutine retries migration failures with exponential delay capped at 30 seconds. Each attempt has a 30-second deadline. A transaction-scoped advisory lock serializes startup migrations across overlapping deploys. PostgreSQL commits each batch of schema changes and version records together. Use immutable unique filenames with three-digit prefixes. Add new files to change the schema. Only transactional SQL is supported.
 
-Readiness checks migration completion and calls postgis_version() within three seconds. The pool replaces unusable connections on demand. A failed request can return 503 before the next succeeds. The pool opens at most five connections by default, keeps zero mandatory idle sessions and retires idle connections after two minutes. An interrupt cancels initialization, drains HTTP for up to ten seconds and closes the pool.
+The five-connection pool is shared by requests. Shutdown drains HTTP before closing the pool.
 
 ## Identity and access
 
 Users have a UUID and one of four roles. Email and bcrypt hash are either both present or both absent for token-only evaluation identities. A unique normalized email prevents concurrent duplicates. A composite foreign key from each profile to the user ID and role prevents mismatched profiles. The SQL capacity check protects every writer. Seeded rider coordinates and heartbeat occupy one row per rider.
 
-Registration writes the user and profile atomically. Login signs a one-hour HS256 token with the subject, role, issuer, audience, issue time and expiration. Authentication checks the signature, algorithm and claims. /me reloads the matching user. The role and owner middleware are exercised on a test route pending role-specific endpoints. Resource IDs that differ from the actor ID will need a database ownership lookup. Only a trusted local CLI creates test admins.
+Registration writes the user and profile atomically. Login signs a one-hour HS256 token with the subject, role, issuer, audience, issue time and expiration. Authentication checks the signature, algorithm and claims. /me reloads the matching user. The customer role middleware guards creation. Order reads and changes compare the verified subject to the order's actual participants. Comparing a user ID directly with the order ID would be incorrect. Only a trusted local CLI creates test admins.
 
 Evaluation is opt-in, unauthenticated and limited to 1,000 of each role per call. The server queues SQL with pgx.Batch in a single transaction. There is no refresh flow or automatic deletion of expired actors. Keep evaluation disabled outside the competition. See [lesson 2](docs/phase-02.md).
 
+## Order and payment consistency
+
+An order and its payment progress independently. Mock prices come from the customer in positive integer minor units. In a real system the server would calculate the trusted total. Payment must equal the stored total exactly. PostgreSQL bigint and Go int64 keep money integral. Coordinates use PostGIS geography, with longitude first in ST_Point.
+
+```mermaid
+stateDiagram-v2
+    [*] --> PLACED
+    PLACED --> ACCEPTED: Restaurant after payment
+    ACCEPTED --> READY: Restaurant
+    READY --> PICKED_UP: Assigned rider
+    PICKED_UP --> DELIVERED: Assigned rider
+    PLACED --> CANCELLED: Customer, restaurant or admin
+    ACCEPTED --> CANCELLED: Customer, restaurant or admin
+    READY --> CANCELLED: Restaurant or admin
+    DELIVERED --> [*]
+    CANCELLED --> [*]
+```
+
+**Create.** Hash the normalized typed request with SHA-256. A unique (customer, endpoint, key) tuple selects one writer. Store the generated order ID and original response in the same transaction as the new order and first event. A deferred order foreign key allows reservation first. With PostgreSQL READ COMMITTED, the losing INSERT waits for the competing transaction and then a separate SELECT can see the committed result. An identical retry gets the original 201 and body. Changed input gets 409. A rollback frees the key. There is no expiry policy in Phase 3.
+
+**Update.** Lock the order before changing its state. The transition hook and append-only history share the same transaction. A failing hook rolls back both the change and its event.
+
+**Payment.** The server verifies a timestamped HMAC over the original bytes before decoding. The tolerance defaults to 300 seconds in either direction. The payment table enforces unique provider event IDs and a single success per order. Only committed successes consume event IDs. PAID still requires restaurant acceptance. If cancellation commits first, a later signed success receives 409 and is not recorded. If payment commits first, cancellation records REFUND_REQUIRED. Refund execution and real payment reconciliation are outside the mock. The signing key comes from the environment and must be separate from the JWT secret.
+
+See [Phase 3](docs/phase-03.md) for the exact request contract, SQL and walkthrough.
+
 ## Endpoint contract
 
-Implemented routes include GET /health, GET /ready, POST /api/auth/register, POST /api/auth/login, GET /api/auth/me, POST /api/eval/actors when enabled, GET /docs and GET /docs/openapi.yaml. Order, payment, location ingestion, offers, tracking and support routes in the table are planned.
+Implemented routes include GET /health, GET /ready, POST /api/auth/register, POST /api/auth/login, GET /api/auth/me, POST /api/eval/actors when enabled, GET /docs and GET /docs/openapi.yaml. The table below includes future routes. See /docs for the endpoints available in this phase.
 
 | Method and path | Required behavior |
 |---|---|
@@ -49,9 +79,7 @@ Implemented routes include GET /health, GET /ready, POST /api/auth/register, POS
 | POST /api/support/ask | Grounded order answers and delay classification |
 | GET /docs | OpenAPI documentation |
 
-PostgreSQL will own order state, payments, assignments, capacity and River jobs. On READY, insert the job in the order transaction. Independent River workers in this process will reserve capacity and issue offers. Lock rows and enforce uniqueness in SQL. Compare deadlines to database time even when expiration processing lags. Recover durable jobs and reconcile expired offers, reservations and unassigned READY orders on restart. Riders silent for 60 seconds are ineligible.
-
-Use bounded direct connections for River and one dedicated reconnecting LISTEN session for SSE notifications. Track total connections across pools. A subscriber receives a database snapshot on reconnection. Notifications are hints and can be lost during downtime. Never hold a database connection per stream.
+## Future phases
 
 For support, recheck [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), model function calling and [project limits](https://ai.google.dev/gemini-api/docs/rate-limits) before enabling a free-only key. Gemini 3.5 Flash-Lite is a candidate. Use deterministic authorized data lookups and templates for missing credentials, throttling, errors or unsupported models. Avoid transmitting personal details.
 

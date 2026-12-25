@@ -44,12 +44,14 @@ func testDB(t *testing.T) *pgxpool.Pool {
 		}
 		pool.Close()
 	})
-	sql, err := migrations.Files.ReadFile("002_identities.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = pool.Exec(ctx, string(sql)); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"002_identities.sql", "003_orders.sql"} {
+		sql, err := migrations.Files.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = pool.Exec(ctx, string(sql)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return pool
 }

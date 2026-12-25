@@ -5,6 +5,7 @@ import (
 
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/auth"
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/config"
+	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/orders"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -27,6 +28,14 @@ func Mount(router *gin.Engine, pool *pgxpool.Pool, cfg config.Config) {
 	if cfg.EvalEnabled {
 		api.POST("/eval/actors", validate((*auth.ActorRequest).Valid, a.seed))
 	}
+
+	o := orderAPI{store: orders.Store{Pool: pool}}
+	group := api.Group("/orders", authenticate(a.tokens))
+	group.POST("", requireRole("customer"), validate((*orders.CreateInput).Valid, o.create))
+	group.GET("/:id", checkOrderID, o.get)
+	group.POST("/:id/status", checkOrderID, validate((*statusInput).valid, o.transition))
+	api.POST("/payments/webhook", signedWebhook(cfg.WebhookSecret, cfg.WebhookToleranceSeconds),
+		validate((*orders.Payment).Valid, o.pay))
 }
 
 func internalError(c *gin.Context) {

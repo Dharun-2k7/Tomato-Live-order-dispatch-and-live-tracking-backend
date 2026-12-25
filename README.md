@@ -1,25 +1,33 @@
 # Tomato Live
 
-A Go backend for food delivery. Phase 2 adds registration, login, identity lookup and evaluator accounts. Start with the [authentication walkthrough, PowerShell examples and Postman exercises](docs/phase-02.md). Orders and dispatch are future work. See [progress](PROGRESS.md), [architecture](ARCHITECTURE.md), [the Go lesson](docs/phase-01.md) and [AI usage](AI_USAGE.md).
+A Go backend for food delivery. [Orders, payments and idempotency](docs/phase-03.md). See [progress](PROGRESS.md), [architecture](ARCHITECTURE.md) and [AI assistance](AI_USAGE.md).
 
 ## Run on Windows
 
-Install Docker Desktop with Linux containers. For native Go commands install Go 1.27.4. In PowerShell at the repository root, run the copy command only for a new setup.
+Install Docker Desktop with Linux containers. For native Go commands install Go 1.27.4. Use PowerShell at the repository root. This setup generates random local keys for a new .env and fills a blank Phase 2 payment secret. It preserves existing values.
 
 ```powershell
-if (!(Test-Path .env)) {
+function New-TomatoLocalSecret {
     $bytes = New-Object byte[] 32
     [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-    $secret = [Convert]::ToBase64String($bytes)
-    (Get-Content .env.example).Replace('JWT_SECRET=', "JWT_SECRET=$secret") | Set-Content -Encoding ascii .env
+    [Convert]::ToBase64String($bytes)
 }
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+$settings = Get-Content .env
+foreach ($name in 'JWT_SECRET','PAYMENT_WEBHOOK_SECRET') {
+    if (!($settings -match "^$name=")) { $settings += "$name=" }
+    if ($settings -match "^$name=$") {
+        $settings = $settings -replace "^$name=$", "$name=$(New-TomatoLocalSecret)"
+    }
+}
+$settings | Set-Content -Encoding utf8 .env
 docker compose up --build -d
 docker compose logs api
 Invoke-RestMethod http://localhost:8080/health
 Invoke-RestMethod http://localhost:8080/ready
 ```
 
-Already have a Phase 1 .env? Generate a fresh random value using the three lines starting at `$bytes` above, then add it once as JWT_SECRET to your ignored .env. Startup rejects fewer than 32 bytes. Never commit this file. Use `EVAL_ENABLED=true` only for a controlled evaluation. Recreate the API with `docker compose up -d api` after editing .env.
+JWT_SECRET needs at least 32 random bytes of key material. PAYMENT_WEBHOOK_SECRET is required separately. PAYMENT_WEBHOOK_TOLERANCE_SECONDS defaults to 300. The API does not load .env itself. Compose passes these settings. Keep .env private. Set EVAL_ENABLED=true only for a controlled test. Recreate the API with `docker compose up -d api` after editing .env.
 
 Open [Swagger UI](http://localhost:8080/docs) or [the OpenAPI schema](http://localhost:8080/docs/openapi.yaml). Register a customer, log in, copy the returned token into **Authorize** and try **GET /api/auth/me**.
 
@@ -34,9 +42,21 @@ The API listens on all container interfaces. Compose publishes only to localhost
 | POST /api/auth/login | 200 with token and user, invalid credentials return 401 |
 | GET /api/auth/me | 200 with the current identity, requires Authorization Bearer |
 | POST /api/eval/actors | 200 when explicitly enabled, otherwise 404 |
+| POST /api/orders | Customer JWT and Idempotency-Key. 201 original snapshot, 409 for a changed request under the same key |
+| GET /api/orders/:id | 200 for the owning customer, responsible restaurant, assigned rider or admin |
+| POST /api/orders/:id/status | 200 for an authorized transition, 409 for a state conflict |
+| POST /api/payments/webhook | Signed raw JSON. 200 marks paid. Invalid signature 401, duplicate payment 409 |
 | Unknown path | 404 with error.code NOT_FOUND |
 
 Wait for the migration completion log before expecting readiness. Use `docker compose logs db` for database errors.
+
+### Order and payment demo
+
+Use the [PowerShell and Postman walkthrough](docs/phase-03.md#powershell-lab) for the exact requests. The test client supplies the total because this competition mock has no menu or pricing service. A real checkout must calculate its own trusted price. All money is in integer minor units, so 45000 paise is ₹450.
+
+1. Create one restaurant and one customer via evaluation or registration. Place an order with a new key. Repeat the request to receive the same order.
+2. Before payment, restaurant acceptance returns 409. Generate a signed mock event locally with `go run ./cmd/mockpayment -order <uuid> -amount 45000`. Set PAYMENT_WEBHOOK_SECRET in the terminal first. Send the exact body with its X-Signature header.
+3. Payment leaves the order PLACED. Use the restaurant JWT to send ACCEPTED, then READY. Customer cancellation is allowed before READY. The restaurant or admin can cancel until pickup. Paid cancellation flags REFUND_REQUIRED. A payment received after cancellation gets 409. No actual charge or refund occurs.
 
 ### Test and recover
 
@@ -57,7 +77,7 @@ docker compose restart api
 docker compose exec db psql -U tomato -c "TABLE schema_migrations"
 ```
 
-Expect 200 then 503 during the outage. Retry readiness after PostgreSQL starts. Expect 200 again and two migration rows after restarting the API. Use `docker compose down` to stop without deleting the database volume.
+Expect 200 then 503 during the outage. Retry readiness after PostgreSQL starts. Expect 200 again and three application migrations after restarting the API. Use `docker compose down` to stop without deleting the database volume.
 
 TEST_DATABASE_URL enables integration tests in a disposable schema. Use the local Compose database only. Without this variable, the integration test skips. See the [Phase 2 guide](docs/phase-02.md) for the trusted local admin command and Linux race checks.
 
@@ -69,6 +89,7 @@ docker compose up -d db
 $env:DATABASE_URL = 'postgres://tomato:tomato_dev@localhost:5432/tomato?sslmode=disable'
 $env:PORT = '8080'
 $env:JWT_SECRET = ((Get-Content .env | Where-Object { $_ -like 'JWT_SECRET=*' }) -split '=',2)[1]
+$env:PAYMENT_WEBHOOK_SECRET = ((Get-Content .env | Where-Object { $_ -like 'PAYMENT_WEBHOOK_SECRET=*' }) -split '=',2)[1]
 $env:EVAL_ENABLED = 'false'
 go run ./cmd/api
 ```
@@ -81,7 +102,7 @@ Press Ctrl+C for graceful shutdown.
 2. Review [Render limits](https://render.com/docs/free) and [Neon limits](https://neon.com/docs/introduction/plans) in the dashboards. Use a free workspace without paid billing or overages. Stop if either provider requires a purchase. Never add a keep-alive job.
 3. In Neon create one **Free** PostgreSQL 17 project. Pick a region close to an available Render Free region. Leave scale-to-zero enabled. Select the default database and owner in Connect. Turn connection pooling off and copy the direct connection URI with TLS enabled. Keep the entire URI private. The hostname should have no `-pooler` suffix.
 4. In Render choose **New → Blueprint**. Authorize access to the GitHub repository, select main and render.yaml. Review the preview for exactly one Docker web service on **Free**. Adjust the service name if unavailable. If changing the region, set it in the Blueprint before creation. Do not add a worker, disk or hosted database.
-5. Set DATABASE_URL to the Neon URI and PAYMENT_WEBHOOK_SECRET to the evaluator value `whsec_aiopen_r2_test` in Render's secret inputs. This shared test value is unsuitable for real payments. The Blueprint sets EVAL_ENABLED=true. This exposes a public, unauthenticated data creation endpoint. Disable it outside evaluation. Render generates JWT_SECRET through the Blueprint. Existing services need a stable random secret of at least 32 bytes. Leave PORT to Render. No Gemini key is needed yet.
+5. Set DATABASE_URL to the Neon URI and PAYMENT_WEBHOOK_SECRET to the exact evaluation secret supplied in the competition brief in Render's secret inputs. This shared test value is unsuitable for real payments. The Blueprint sets EVAL_ENABLED=true. This exposes a public, unauthenticated data creation endpoint. Disable it outside evaluation. Render generates JWT_SECRET through the Blueprint. Existing services need a stable random secret of at least 32 bytes. Leave PORT to Render. No Gemini key is needed yet.
 6. Apply the Blueprint. Check build logs and runtime logs for the listening port and migration completion. The binary applies embedded SQL on startup. In Neon's SQL editor verify `SELECT postgis_version(), version FROM schema_migrations;`. If extension creation fails, check that the selected owner can [enable PostGIS](https://neon.com/docs/extensions/postgis).
 7. Copy the actual HTTPS URL shown by Render. Test both paths below. Allow for a cold start and repeat readiness if the database is still waking up. A green service health check alone does not verify Neon.
 8. Verify the linked branch is main and auto-deploy is set to **After CI Checks Pass**. For the next approved change, compare the GitHub commit SHA with Render's deployed commit and repeat both requests. Keep subsequent migration files backward compatible.

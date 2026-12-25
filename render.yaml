@@ -20,3 +20,5 @@ services:
         value: "true"
       - key: PAYMENT_WEBHOOK_SECRET
         sync: false
+      - key: PAYMENT_WEBHOOK_TOLERANCE_SECONDS
+        value: "300"

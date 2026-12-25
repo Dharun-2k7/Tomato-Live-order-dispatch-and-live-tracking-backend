@@ -8,11 +8,13 @@ import (
 )
 
 type Config struct {
-	Port           int
-	DatabaseURL    string
-	MaxConnections int32
-	JWTSecret      string
-	EvalEnabled    bool
+	Port                    int
+	DatabaseURL             string
+	MaxConnections          int32
+	JWTSecret               string
+	EvalEnabled             bool
+	WebhookSecret           string
+	WebhookToleranceSeconds int64
 }
 
 func Load() (Config, error) {
@@ -44,6 +46,18 @@ func Load() (Config, error) {
 	case "", "false":
 	default:
 		return Config{}, errors.New("EVAL_ENABLED must be true or false")
+	}
+	c.WebhookSecret = os.Getenv("PAYMENT_WEBHOOK_SECRET")
+	if strings.TrimSpace(c.WebhookSecret) == "" {
+		return Config{}, errors.New("PAYMENT_WEBHOOK_SECRET is required")
+	}
+	c.WebhookToleranceSeconds = 300
+	if value := os.Getenv("PAYMENT_WEBHOOK_TOLERANCE_SECONDS"); value != "" {
+		n, err := strconv.ParseInt(value, 10, 32)
+		if err != nil || n < 1 {
+			return Config{}, errors.New("PAYMENT_WEBHOOK_TOLERANCE_SECONDS must be a positive integer")
+		}
+		c.WebhookToleranceSeconds = n
 	}
 	return c, nil
 }

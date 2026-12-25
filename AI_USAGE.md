@@ -17,3 +17,13 @@ The learner supplied the role, authentication, evaluation, documentation, cost a
 Codex generated a random local signing secret in ignored .env and enabled local evaluation. No cloud credentials were supplied. Live checks created a local customer plus three example actors. Automated integration runs used disposable schemas. An initial invalid-password fixture accidentally changed the JSON key. Codex corrected the fixture, reran the tests and confirmed 401 for invalid credentials. An unsupported validator flag was removed and the specification was refined until minimal lint passed without warnings.
 
 Go formatting, vet, tests, build, local PostGIS constraints, Linux race detection, Docker HTTP checks and recovery passed. See PROGRESS.md for outstanding checks. No hosted deployment or Phase 3 implementation was attempted. Learner review is pending. Practice the request trace, explain the concurrency test and reproduce the exercises in docs/phase-02.md.
+
+## December 24, 2026 · Phase 3
+
+The learner supplied the order lifecycle, payment protocol, concurrency requirements and phase boundary. Codex inspected Phases 1 and 2, explained the design, and drafted the SQL, Go code, tests, payment utility, OpenAPI entries, configuration and documentation. Reference checks used the Go HMAC documentation and PostgreSQL 17 documentation on locking and isolation. No new Go dependencies or paid services were added.
+
+Codex used a deferred order foreign key to reserve each idempotency key first, stored the original response as JSON, used one order row lock for payments and cancellation, and marked paid cancellation REFUND_REQUIRED. Late payments for cancelled orders receive 409. Dispatch integration is a transactional callback with no worker attached. The only test assignment is an isolated SQL fixture linking an existing test rider.
+
+PowerShell's local execution policy blocked a proposed .ps1 signer. Codex replaced it with a Go command and tested signed requests without changing the policy. The local evaluation setting is in ignored .env. The literal evaluation secret was removed from the current README, but earlier commits still contain it. It must never be reused for real payments.
+
+Verified locally with Go checks, isolated PostgreSQL and PostGIS tests, Linux race detection, offline OpenAPI lint, a Docker build and live API restarts. The live demos left two cancelled sample orders and test accounts in the local database. Automated tests remove their own schemas. Phase 3 has no verified remote deployment or remote CI result. Learner review and Phase 4 approval remain pending.

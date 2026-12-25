@@ -21,6 +21,7 @@ jobs:
           test -z "$(gofmt -l cmd internal migrations)"
           go vet ./...
           echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "PAYMENT_WEBHOOK_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - name: Exercise the Docker image and PostGIS
         run: |
           docker compose up --build -d
@@ -31,12 +32,12 @@ jobs:
           go test -race ./...
           docker compose stop db
           curl -fsS http://localhost:8080/health | jq -e '.status == "ok"'
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/ready)" = 503
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/ready)" = 303
           docker compose start db
           wait_ready
           docker compose restart api
           wait_ready
-          test "$(docker compose exec -T db psql -U tomato -Atc 'SELECT count(*) FROM schema_migrations')" = 2
+          test "$(docker compose exec -T db psql -U tomato -Atc 'SELECT count(*) FROM schema_migrations')" = 3
       - if: failure()
         run: docker compose logs
       - if: always()

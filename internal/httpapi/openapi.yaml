@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Tomato Live
-  version: 0.2.0
+  version: 0.3.0
   description: Send JSON with Content-Type application/json. All responses include X-Request-ID. Log in, then paste the token alone into Authorize.
 servers:
   - url: /
@@ -169,6 +169,144 @@ paths:
         '404': {$ref: '#/components/responses/Disabled'}
         '422': {$ref: '#/components/responses/Invalid'}
         '500': {$ref: '#/components/responses/Internal'}
+  /api/orders:
+    post:
+      operationId: createOrder
+      summary: Place a customer order
+      description: Supply a customer JWT. Pricing is mocked using the submitted total in minor units. Repeating the same key and validated data returns the original 201 snapshot.
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: One unique key per logical order. Use visible ASCII without commas or spaces.
+          schema: {type: string, minLength: 1, maxLength: 128, pattern: '^[!-+\--~]+$'}
+          example: demo-order-01
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [restaurant_id, total, delivery_location]
+              properties:
+                restaurant_id: {type: string, format: uuid}
+                total: {$ref: '#/components/schemas/Money'}
+                delivery_location: {$ref: '#/components/schemas/Point'}
+            example:
+              restaurant_id: 9df5abf4-4b3e-43cf-981a-3574f35ab965
+              total: 45000
+              delivery_location: {lat: 12.9716, lng: 77.5946}
+      responses:
+        '201':
+          description: Order created or replayed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
+              example: {id: 614eaeb1-9256-4d30-8821-4d78c4c11b80, status: PLACED, total: 45000, payment_status: PENDING, rider_id: null, eta_seconds: null}
+        '400': {$ref: '#/components/responses/BadOrderRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/MissingRestaurant'}
+        '409': {$ref: '#/components/responses/KeyConflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/orders/{id}:
+    get:
+      operationId: getOrder
+      summary: Read current order state as the owner, responsible restaurant, assigned rider or admin
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/OrderID'}
+      responses:
+        '200':
+          description: Current order
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
+              example: {id: 614eaeb1-9256-4d30-8821-4d78c4c11b80, status: READY, total: 45000, payment_status: PAID, rider_id: null, eta_seconds: null}
+        '400': {$ref: '#/components/responses/BadOrderID'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/MissingOrder'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/orders/{id}/status:
+    post:
+      operationId: changeOrderStatus
+      summary: Apply one authorized order transition
+      description: The restaurant accepts a paid order and marks it READY. Only the assigned rider can pick up or deliver. Customers can cancel before READY. Restaurants and admins can cancel before pickup. Paid cancellation flags a required refund.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/OrderID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: {$ref: '#/components/schemas/Status'}
+            example: {status: ACCEPTED}
+      responses:
+        '200':
+          description: Updated order
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
+              example: {id: 614eaeb1-9256-4d30-8821-4d78c4c11b80, status: ACCEPTED, total: 45000, payment_status: PAID, rider_id: null, eta_seconds: null}
+        '400': {$ref: '#/components/responses/BadOrderID'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/MissingOrder'}
+        '409': {$ref: '#/components/responses/TransitionConflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/payments/webhook:
+    post:
+      operationId: paymentWebhook
+      summary: Record a signed mock payment
+      description: No JWT. Compute HMAC-SHA256 over the Unix seconds, a period and the exact request bytes using PAYMENT_WEBHOOK_SECRET. Default tolerance is 300 seconds either side. Sign the precise JSON sent by the client, including spaces and line breaks.
+      parameters:
+        - name: X-Signature
+          in: header
+          required: true
+          description: t=<unix seconds>,v1=<64 hexadecimal characters>. Use go run ./cmd/mockpayment for a fresh signed request.
+          schema: {type: string, pattern: '^t=[0-9]+,v1=[0-9a-fA-F]{64}$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, type, data]
+              properties:
+                id: {type: string, minLength: 1, maxLength: 255, description: Unique provider event ID up to 255 UTF-8 bytes}
+                type: {type: string, enum: [payment.succeeded]}
+                data:
+                  type: object
+                  additionalProperties: false
+                  required: [order_id, amount]
+                  properties:
+                    order_id: {type: string, format: uuid}
+                    amount: {$ref: '#/components/schemas/Money'}
+            example: {id: evt_123, type: payment.succeeded, data: {order_id: 614eaeb1-9256-4d30-8821-4d78c4c11b80, amount: 45000}}
+      responses:
+        '200':
+          description: Payment recorded. Restaurant acceptance is a separate request.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
+              example: {id: 614eaeb1-9256-4d30-8821-4d78c4c11b80, status: PLACED, total: 45000, payment_status: PAID, rider_id: null, eta_seconds: null}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Signature'}
+        '404': {$ref: '#/components/responses/MissingOrder'}
+        '409': {$ref: '#/components/responses/PaymentConflict'}
+        '422': {$ref: '#/components/responses/PaymentInput'}
+        '500': {$ref: '#/components/responses/Internal'}
   /docs:
     get:
       operationId: swaggerUI
@@ -190,9 +328,33 @@ paths:
             application/yaml:
               schema: {type: string}
 components:
+  parameters:
+    OrderID:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
   schemas:
+    Money:
+      type: integer
+      format: int64
+      minimum: 1
+      description: Minor currency units. For INR 45000 means 450 rupees.
+    Status:
+      type: string
+      enum: [PLACED, ACCEPTED, READY, PICKED_UP, DELIVERED, CANCELLED]
+    Order:
+      type: object
+      required: [id, status, total, payment_status, rider_id, eta_seconds]
+      properties:
+        id: {type: string, format: uuid}
+        status: {$ref: '#/components/schemas/Status'}
+        total: {$ref: '#/components/schemas/Money'}
+        payment_status: {type: string, enum: [PENDING, PAID, REFUND_REQUIRED]}
+        rider_id: {type: string, format: uuid, nullable: true}
+        eta_seconds: {type: integer, nullable: true, minimum: 0}
     Email: {type: string, format: email, maxLength: 254}
     Password: {type: string, format: password, writeOnly: true, description: 8 to 72 UTF-8 bytes}
     Count: {type: integer, minimum: 0, maximum: 1000}
@@ -229,6 +391,66 @@ components:
             message: {type: string}
             request_id: {type: string}
   responses:
+    BadOrderRequest:
+      description: Malformed JSON or missing, duplicate or invalid idempotency key
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {error: {code: INVALID_IDEMPOTENCY_KEY, message: 'Supply one key of 1-128 visible ASCII characters excluding commas.', request_id: example-id}}
+    BadOrderID:
+      description: Invalid order UUID or malformed request body
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {error: {code: INVALID_ORDER_ID, message: 'Expected a UUID order ID.', request_id: example-id}}
+    Forbidden:
+      description: Identity lacks permission
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {error: {code: FORBIDDEN, message: 'Access denied.', request_id: example-id}}
+    MissingOrder:
+      description: Unknown order
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {error: {code: ORDER_NOT_FOUND, message: 'Order not found.', request_id: example-id}}
+    MissingRestaurant:
+      description: Unknown restaurant
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {error: {code: RESTAURANT_NOT_FOUND, message: 'Restaurant not found.', request_id: example-id}}
+    KeyConflict:
+      description: Key already used with different validated data
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {error: {code: IDEMPOTENCY_CONFLICT, message: 'This key already identifies a different order request.', request_id: example-id}}
+    TransitionConflict:
+      description: Illegal transition, terminal order or unpaid acceptance
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {error: {code: PAYMENT_REQUIRED, message: 'Payment must succeed before acceptance.', request_id: example-id}}
+    Signature:
+      description: Missing, invalid or stale signature
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {error: {code: INVALID_SIGNATURE, message: 'A valid, recent webhook signature is required.', request_id: example-id}}
+    PaymentConflict:
+      description: Duplicate event, paid order or cancelled order
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {error: {code: PAYMENT_REPLAY, message: 'Event or order already paid.', request_id: example-id}}
+    PaymentInput:
+      description: Invalid event, type, order identifier or amount
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {error: {code: AMOUNT_MISMATCH, message: 'Payment amount must match the order total.', request_id: example-id}}
     BadRequest:
       description: Send one JSON object with the documented fields.
       content:

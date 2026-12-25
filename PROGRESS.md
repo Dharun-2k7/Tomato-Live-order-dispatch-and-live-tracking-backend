@@ -25,16 +25,25 @@
 - [x] Live HTTP smoke checks for registration, login, /me, all three actor roles, readiness, recovery and docs assets. Redocly minimal OpenAPI lint passed.
 - [x] Admin creation function and login exercised in an isolated database schema. CLI compiled. Interactive prompt, Swagger browser interaction and Postman exercises remain manual checks.
 - [ ] Verify the hosted API on Render and Neon. See [GitHub Actions](https://github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/actions/workflows/ci.yml) for CI results by commit.
-- [ ] Obtain Phase 3 approval.
+- [x] Phase 2 CI passed on [9be364b](https://github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/actions/runs/51420380432). Phase 3 approved.
+
+## Phase 3 · December 24, 2026
+
+- [x] M2 implemented locally. Customer creation of orders, durable retries, participant reads, authorized transitions, cancellation and append-only history.
+- [x] M6 implemented locally. Signed raw payment bytes, configurable freshness, amount validation, replay protection and independent restaurant acceptance.
+- [x] Local PostGIS verified one order, one receipt and one initial event for 100 concurrent requests. Distinct customers could reuse a key. Failed writes released their keys.
+- [x] Matrix tests covered 144 combinations of participant role, previous and requested status, plus unpaid and unassigned checks. A forced callback failure rolled back READY and its event.
+- [x] Thirty duplicate payment requests produced one success. Twenty competing acceptances produced one success. Payment versus cancellation trials ended consistently. The targeted concurrency tests passed three consecutive runs.
+- [x] go fmt, go vet, go test, go build, Linux Docker go test -race and Redocly minimal lint passed. Compose applied three migrations and returned ready.
+- [x] Tested the Go signer and PowerShell lab on localhost. After an API restart, the original 201 body matched byte for byte, GET retained READY and a replay returned 409. Paid cancellation returned REFUND_REQUIRED.
+- [ ] Phase 3 remote CI, cloud deployment and manual Postman or interactive Swagger testing remain unverified.
+- [ ] Obtain Phase 4 approval.
 
 ## Upcoming phases
-- [ ] 3. M2 and M6 orders, idempotency, transitions and signed payments
-- [ ] 4. M3 rider locations and offline detection
-- [ ] 5. M4 River dispatch, expiry, recovery, capacity and race tests
-- [ ] 6. M5 SSE, snapshots, heartbeats and ETA
+- [ ] 4. Rider location ingestion and nearest search
+- [ ] 5. River dispatch, delivery offers and capacity
+- [ ] 6. SSE tracking and ETA
 - [ ] 7. M7 Gemini tool calls, grounded fallback and operational classifications
 - [ ] 8. Complete mandatory contract checks including /docs, integration tests and simulator
 - [ ] 9. Bonus batching, surge and rate limiting
 - [ ] 10. Final deployment checks and walkthrough
-
-The only evaluation hook currently available is POST /api/eval/actors when enabled. See ARCHITECTURE.md for pending contracts.
