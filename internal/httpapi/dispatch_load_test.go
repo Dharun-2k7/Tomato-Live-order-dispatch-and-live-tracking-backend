@@ -22,7 +22,8 @@ func TestDispatchLoad(t *testing.T) {
 		t.Skip("opt in with DISPATCH_LOAD=1")
 	}
 	pool := testDB(t)
-	api := orderRouter(t, pool)
+	server, _ := trackingServer(t, pool)
+	api := server.Config.Handler
 	w := request(api, "/api/eval/actors", `{"riders":100,"restaurants":1,"customers":1,"near":{"lat":0,"lng":0},"rider_capacity":2}`, "")
 	expect(t, w, 200)
 	var a auth.Actors

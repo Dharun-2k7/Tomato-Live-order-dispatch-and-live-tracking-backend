@@ -38,7 +38,7 @@ func run() error {
 
 	gin.SetMode(gin.ReleaseMode)
 	router := httpapi.Router(db.Ready)
-	service, err := httpapi.Mount(router, db.Pool(), cfg)
+	services, err := httpapi.Mount(router, db.Pool(), cfg)
 	if err != nil {
 		return err
 	}
@@ -51,16 +51,19 @@ func run() error {
 	backgroundDone := make(chan struct{})
 	go func() {
 		defer close(backgroundDone)
-		db.Initialize(ctx, func() error { return service.Client.Start(context.Background()) })
+		db.Initialize(ctx, func() error { return services.Dispatch.Client.Start(context.Background()) })
+		if ctx.Err() == nil {
+			services.Tracking.Run(ctx)
+		}
 	}()
 	defer func() {
 		stop()
 		<-backgroundDone
 		drain, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
-		if err := service.Client.Stop(drain); err != nil {
+		if err := services.Dispatch.Client.Stop(drain); err != nil {
 			log.Print("worker drain timed out, cancelling active jobs")
-			service.Client.StopAndCancel(context.Background())
+			services.Dispatch.Client.StopAndCancel(context.Background())
 		}
 	}()
 	result := make(chan error, 1)

@@ -1,6 +1,6 @@
 # Tomato Live
 
-A Go backend for food delivery. [Orders, payments and idempotency](docs/phase-03.md), [Rider locations and PostGIS](docs/phase-04.md), [River dispatch and rider offers](docs/phase-05.md). See [progress](PROGRESS.md), [architecture](ARCHITECTURE.md) and [AI assistance](AI_USAGE.md).
+A Go backend for food delivery. [Phase 6](docs/phase-06.md) streams order updates, rider location and estimated delivery time. Review [dispatch and offers](docs/phase-05.md), [rider locations](docs/phase-04.md), [orders and signed payments](docs/phase-03.md), [authentication](docs/phase-02.md) and [the Go foundation](docs/phase-01.md). See [progress](PROGRESS.md), [architecture](ARCHITECTURE.md) and [AI assistance](AI_USAGE.md).
 
 ## Run on Windows
 
@@ -47,6 +47,7 @@ The API listens on all container interfaces. Compose publishes only to localhost
 | POST /api/riders/:id/offers/:offerId/accept | Own JWT, no body. 200 with offer_id and order_id. Deadline reached returns 409 OFFER_EXPIRED |
 | POST /api/orders | Customer JWT and Idempotency-Key. 201 original snapshot, 409 for a changed request under the same key |
 | GET /api/orders/:id | 200 for the owning customer, responsible restaurant, assigned rider or admin |
+| GET /api/orders/:id/track | Owning customer or admin JWT. 200 text/event-stream with an immediate snapshot, live changes and ETA |
 | POST /api/orders/:id/status | 200 for an authorized transition, 409 for a state conflict |
 | POST /api/payments/webhook | Signed raw JSON. 200 marks paid. Invalid signature 401, duplicate payment 409 |
 | Unknown path | 404 with error.code NOT_FOUND |
@@ -73,7 +74,19 @@ Use the [PowerShell and Postman walkthrough](docs/phase-03.md#powershell-lab) fo
 
 Run the [full PowerShell or Postman demo](docs/phase-05.md#powershell-walkthrough). A worker offers the order to a nearby rider for 30 seconds. Accept with that rider's token, then send PICKED_UP and DELIVERED. Each open offer holds a slot. Delivery or permitted cancellation frees it. After the deadline the inbox hides the offer even during a queue delay.
 
-The API and River run in one process. Use a direct PostgreSQL URL and a role allowed to apply application and River migrations. With DATABASE_MAX_CONNECTIONS=5 the defaults are DISPATCH_WORKERS=3, DISPATCH_RADIUS_METERS=5000 and DISPATCH_ROUND_DELAY_SECONDS=5. Budget one additional direct connection for River. Startup runs both migration sets automatically. No second service is required. When Render sleeps, work waits for wake-up. No continuous availability or dispatch guarantee through January 31, 2027 is possible on this free deployment.
+The API, River and tracking gateway run in one process. Use a direct PostgreSQL URL and a role allowed to apply application and River migrations. With DATABASE_MAX_CONNECTIONS=5 the defaults are DISPATCH_WORKERS=3, DISPATCH_RADIUS_METERS=5000 and DISPATCH_ROUND_DELAY_SECONDS=5. Budget two additional direct connections, one each for River and tracking. Startup runs both migration sets automatically. No second service is required. When Render sleeps, work waits for wake-up. No continuous availability or dispatch guarantee through January 31, 2027 is possible on this free deployment.
+
+### Live tracking
+
+Follow the [PowerShell and Postman demo](docs/phase-06.md#powershell-walkthrough) to create actors, place and pay for an order, accept an offer and stream the delivery. For an existing order use a customer token in the Authorization header.
+
+```powershell
+$orderId = Read-Host 'Order UUID'
+$token = Read-Host 'Owning customer JWT'
+curl.exe -N -H "Authorization: Bearer $token" "http://localhost:8080/api/orders/$orderId/track"
+```
+
+Expect `snapshot` immediately, then updates and 15-second heartbeat comments. Reconnect with a valid token for a new snapshot. IDs are local to each connection. Delivery and cancellation end the stream. An active rider silent for 60 seconds has a last-known point marked stale and no reliable ETA. Use the tracking stream for dynamic ETA. The estimate uses ETA_SPEED_KMH=20, ETA_ROAD_MULTIPLIER=1.3 and ETA_PICKUP_SECONDS=120. It has no traffic or routing feed.
 
 ### Test and recover
 
@@ -94,7 +107,7 @@ docker compose restart api
 docker compose exec db psql -U tomato -c "TABLE schema_migrations"
 ```
 
-Expect 200 then 503 during the outage. Retry readiness after PostgreSQL starts. Expect 200 again and four application migrations after restarting the API. River records its own versions in river_migration. Use `docker compose down` to stop without deleting the database volume.
+Expect 200 then 503 during the outage. Retry readiness after PostgreSQL starts. Expect 200 again and five application migrations after restarting the API. River records its own versions in river_migration. Use `docker compose down` to stop without deleting the database volume.
 
 TEST_DATABASE_URL enables integration tests in a disposable schema. Use the local Compose database only. Without this variable, the integration test skips. See the [Phase 2 guide](docs/phase-02.md) for the trusted local admin command and Linux race checks.
 

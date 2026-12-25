@@ -20,6 +20,12 @@ services:
         value: "5000"
       - key: DISPATCH_ROUND_DELAY_SECONDS
         value: "5"
+      - key: ETA_SPEED_KMH
+        value: "20"
+      - key: ETA_ROAD_MULTIPLIER
+        value: "1.3"
+      - key: ETA_PICKUP_SECONDS
+        value: "120"
       - key: JWT_SECRET
         generateValue: true
       - key: EVAL_ENABLED

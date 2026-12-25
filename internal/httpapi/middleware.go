@@ -37,6 +37,7 @@ func authenticate(tokens auth.Tokens) gin.HandlerFunc {
 			if err == nil {
 				c.Set("subject", claims.Subject)
 				c.Set("role", claims.Role)
+				c.Set("expires", claims.ExpiresAt.Time)
 				c.Next()
 				return
 			}

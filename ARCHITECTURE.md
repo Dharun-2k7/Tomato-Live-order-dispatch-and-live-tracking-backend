@@ -1,6 +1,6 @@
 # Tomato Live architecture
 
-## Running through Phase 5
+## Running through Phase 6
 
 ```mermaid
 flowchart LR
@@ -10,6 +10,11 @@ flowchart LR
     Gin -->|Registration and login| Accounts
     Gin -->|Bearer token| Verification
     Verification -->|Rider and owner| Location
+    Verification -->|Order owner or admin| SSE[Tracking gateway]
+    PostgreSQL -->|Committed ID notifications| Listener[One direct LISTEN session]
+    Listener -->|Wake interested devices| SSE
+    SSE -->|Short snapshot queries| Pool
+    SSE -->|Flushed SSE frames| Client
     Location -->|One conditional UPSERT| Pool
     Nearest[Internal rider search] -->|Distance and eligibility| Pool
     Verification -->|Current user| Pool
@@ -34,7 +39,9 @@ One stateless Go binary runs in Docker. Compose supplies local PostGIS. The Rend
 
 The startup goroutine retries migration failures with exponential delay capped at 30 seconds. Each attempt has a 30-second deadline. A transaction-scoped advisory lock serializes startup migrations across overlapping deploys. PostgreSQL commits each batch of schema changes and version records together. Use immutable unique filenames with three-digit prefixes. Add new files to change the schema. Only transactional SQL is supported.
 
-River runs its versioned migrations before workers start. Allow one extra listener session beyond the five pooled database connections. Shutdown drains HTTP and then River before closing the pool.
+After application SQL commits, River runs its own versioned migrations. Workers start after both steps. Readiness checks database initialization and calls postgis_version() within three seconds. The tracking listener reconnects independently. Readiness alone does not prove that notifications are flowing. The pool replaces unusable connections on demand. Five pooled connections serve HTTP, River jobs, maintenance and tracking reads. Tracking can use at most two concurrently on this pool. Idle connections retire after two minutes. One direct listener each for River and tracking brings the normal maximum to seven database sessions per process. Budget for overlapping deploys. A transaction passes its own pgx.Tx to every helper. Reconciliation collects rows before inserting jobs.
+
+Shutdown drains HTTP for up to ten seconds, allows River eight seconds to finish, requests cancellation if needed and closes the pool last. A hard stop leaves work for recovery. No paid worker or cache is needed.
 
 ## Identity and access
 
@@ -76,7 +83,7 @@ The Phase 2 table already has the required primary and foreign key rider_id, geo
 
 The search joins locations to rider capacity, applies a strict age below 60 seconds, excludes previously offered UUIDs, and filters by ST_DWithin. The result includes geodesic distance in metres and is ordered by ST_Distance then rider UUID. The caller can supply a radius, candidate limit, exclusions and a pgx pool or transaction. A 5 km search on a synthetic 10,000-point grid used GiST, while a 100 km search covering the whole grid used other indexes and a sequential scan. See the [measurement details](docs/phase-04.md).
 
-Reading a candidate conveys no right to its remaining capacity. The worker locks and rechecks before reserving. Location writes do not update counters. LatestForOrder reads the latest assigned position internally. Future tracking must authorize locations and report freshness. There is no public location list.
+Reading a candidate conveys no right to its remaining capacity. The worker locks and rechecks before reserving. Location writes do not update counters. LatestForOrder reads the latest assigned position internally. Tracking uses a separate authorized query with distances and freshness. There is no public location list.
 
 ## Dispatch transactions
 
@@ -86,9 +93,17 @@ Lock the order first, an existing offer second, then rider capacity, rider locat
 
 No candidates triggers scheduled retries at 1, 2, 4, 8 and then 16 seconds. Exhausting alternatives starts a new round after a configurable delay. Startup and 30-second reconciliation enqueue up to 200 overdue orders per pass. Delayed or duplicated jobs recheck the database. Render sleep pauses all work. See the [Phase 5 guide](docs/phase-05.md) for failure cases, locks and measured results.
 
+## Live order tracking
+
+Migration 005 adds two row triggers. A changed order status or rider reference publishes its order ID. A successful location write publishes its rider ID. PostgreSQL defers NOTIFY until commit. There is no second application write, external call or event table on the hot path. The shared listener routes signals by exact order and rider topic. It never writes to HTTP sockets.
+
+Each authenticated stream registers its order before the first read. The query checks the owning customer or the explicitly permitted admin role. The handler starts streaming only after authorization. When an assignment appears, the device registers its rider topic and schedules a second read to cover pings during that handoff. Each device has one pending signal. Reading the newest database state recovers intermediate changes that coalesced. At most 512 streams run per process. A shared one-second timer wakes only due freshness checks. Heartbeats require no SQL.
+
+After interruption, the gateway retries with a delay from one to 30 seconds, reissues LISTEN and signals a fresh snapshot to all devices. A stream that cannot reload state closes. Clients reconnect for the current state. Each write has a five-second deadline and each stream ends at JWT expiry, client disconnect, shutdown or a terminal event. The [Phase 6 guide](docs/phase-06.md) covers ETA, offline handling, event examples and local measurements.
+
 ## Endpoint contract
 
-Implemented routes include GET /health, GET /ready, POST /api/auth/register, POST /api/auth/login, GET /api/auth/me, POST /api/eval/actors when enabled, GET /docs and GET /docs/openapi.yaml. The table below includes future routes. See /docs for the endpoints available in this phase.
+Implemented routes include GET /health, GET /ready, POST /api/auth/register, POST /api/auth/login, GET /api/auth/me, POST /api/eval/actors when enabled, GET /docs and GET /docs/openapi.yaml. The order, payment, location, offer and tracking routes below are implemented. Support remains planned.
 
 | Method and path | Required behavior |
 |---|---|

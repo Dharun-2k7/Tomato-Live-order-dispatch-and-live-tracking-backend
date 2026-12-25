@@ -60,11 +60,23 @@
 - [x] Final 120.02-second local run delivered all 300 orders with 100 riders. Mean 93.92 ms, p95 368.51 ms, peak load 2, zero failed requests, duplicate assignments or capacity violations. [Method and limits](docs/phase-05.md#workload-measurements).
 - [x] Local Docker delivery, restart over a real offer deadline, database outage and graceful API shutdown checked.
 - [ ] Remote CI, hosted deployment, live provider performance and manual Postman verification remain open.
-- [ ] Obtain Phase 6 approval.
+- [x] Phase 6 approved.
+
+## Phase 6 · December 25, 2026
+
+- [x] M5 implemented locally. Authenticated GET /api/orders/:id/track supports owner and admin access, all nine event types, snapshots, heartbeats, token expiry and cleanup.
+- [x] Migration 005, shared PostgreSQL listener, bounded subscriber signals, two concurrent tracking reads on the default pool, stale detection and configurable PostGIS ETA.
+- [x] Verified authorization, rollback, listener loss, reconnection, offline recovery, multiple devices, stream isolation and blocked-client behavior over local HTTP and PostgreSQL.
+- [x] Go format, vet, uncached tests, build, Linux race tests, OpenAPI lint, Docker build and the curl walkthrough passed.
+- [x] Isolated 60-second run with 100 streams delivered 1,200 of 1,200 location updates. Mean 229.34 ms and p95 276.38 ms. No unexpected disconnects or remaining subscriptions.
+- [x] Dispatch regression delivered 300 orders with no failed requests, duplicate assignments or capacity violations. Mean 82.35 ms, p95 404.44 ms.
+- [ ] A benchmark during other checks missed the one-second p95 target at 1,082.06 ms. See [all three measurements](docs/phase-06.md#tracking-benchmark). Hosted performance, remote CI and manual Postman use remain unverified.
+- [ ] Obtain Phase 7 approval.
 
 ## Upcoming phases
-- [ ] 6. SSE tracking and ETA
 - [ ] 7. M7 Gemini tool calls, grounded fallback and operational classifications
 - [ ] 8. Complete mandatory contract checks including /docs, integration tests and simulator
 - [ ] 9. Bonus batching, surge and rate limiting
 - [ ] 10. Final deployment checks and walkthrough
+
+Evaluation actors, signed mock payments, rider pings, offers, assignments and live tracking are available locally. Actual refunds and AI support remain outside Phase 6. See [architecture](ARCHITECTURE.md) for future contracts.

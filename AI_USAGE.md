@@ -45,3 +45,13 @@ Design choices include one assignment per order for this lifecycle, an order-fir
 Native and Linux runs initially failed a validation fixture that passed a nil pool and ignored route setup errors. Codex corrected the harness, made location freshness evaluation follow the lock, reran the full suites and checked the served YAML as text after a PowerShell byte-array comparison failed. Local Go, Linux race, Docker, PostGIS, restart, outage and OpenAPI checks passed. Two 120-second workloads completed 300 deliveries each. The final run measured mean 93.92 ms and p95 368.51 ms using in-process Gin requests. No hosted throughput inference is warranted.
 
 The live Docker demos left local evaluation identities, a delivered order and a cancelled order. The database tests remove their temporary schemas. Remote CI, Render, Neon, manual Postman use and learner review remain unverified. Phase 6 requires approval.
+
+## December 25, 2026 · Phase 6
+
+The user approved live tracking only. Codex reviewed the JWT middleware, order and assignment transactions, PostGIS location writes, River startup and database pool. It implemented the tracking endpoint, SQL notification triggers, shared listener, bounded Go subscription manager, dynamic ETA and offline handling. The [Phase 6 lesson](docs/phase-06.md) includes the implementation map, curl and Postman walkthroughs, benchmark method and 20 interview questions.
+
+Codex selected a configurable 120-second pickup allowance, 512 streams per process and no observed-speed smoothing. An initial benchmark showed the shared pool reaching five connections, so tracking was limited to two simultaneous reads on that pool. The listener uses a separate direct connection. No support model, frontend, batching or paid service was added.
+
+The first integration run could not reach the stopped local database. Starting Docker Desktop and Compose restored access. A schema lint warning was resolved by moving the payload schema inline. The full Go and Linux race suites, Docker build, Redocly lint and a live local curl delivery passed. The demo left evaluation actors and one delivered order in the local volume.
+
+All 1,200 location frames arrived on both final-code runs. During concurrent build and test activity p95 reached 1,082.06 ms, failing the target. The isolated rerun measured 276.38 ms p95, with zero subscriptions remaining and a whole-process goroutine count of 37 before and 38 after. The 300-order dispatch regression measured 404.44 ms p95 and zero duplicate assignments or capacity violations. These are local observations. Public deployment, remote CI and manual Postman interaction remain unverified. Phase 7 awaits approval.

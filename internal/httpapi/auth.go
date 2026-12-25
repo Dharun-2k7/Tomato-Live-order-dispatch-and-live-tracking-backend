@@ -8,6 +8,7 @@ import (
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/dispatch"
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/locations"
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/orders"
+	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/tracking"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -19,7 +20,12 @@ type accounts struct {
 	tokens auth.Tokens
 }
 
-func Mount(router *gin.Engine, pool *pgxpool.Pool, cfg config.Config) (*dispatch.Service, error) {
+type Services struct {
+	Dispatch *dispatch.Service
+	Tracking *tracking.Gateway
+}
+
+func Mount(router *gin.Engine, pool *pgxpool.Pool, cfg config.Config) (*Services, error) {
 	service, err := dispatch.New(pool, cfg)
 	if err != nil {
 		return nil, err
@@ -46,10 +52,12 @@ func Mount(router *gin.Engine, pool *pgxpool.Pool, cfg config.Config) (*dispatch
 	group := api.Group("/orders", authenticate(a.tokens))
 	group.POST("", requireRole("customer"), validate((*orders.CreateInput).Valid, o.create))
 	group.GET("/:id", checkOrderID, o.get)
+	gateway := tracking.New(pool, tracking.ETA{SpeedKMH: cfg.SpeedKMH, RoadFactor: cfg.RoadFactor, PickupSeconds: cfg.PickupSeconds})
+	group.GET("/:id/track", requireRole("customer", "admin"), checkOrderID, track(gateway))
 	group.POST("/:id/status", checkOrderID, validate((*statusInput).valid, o.transition))
 	api.POST("/payments/webhook", signedWebhook(cfg.WebhookSecret, cfg.WebhookToleranceSeconds),
 		validate((*orders.Payment).Valid, o.pay))
-	return service, nil
+	return &Services{Dispatch: service, Tracking: gateway}, nil
 }
 
 func internalError(c *gin.Context) {

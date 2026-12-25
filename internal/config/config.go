@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -14,6 +15,9 @@ type Config struct {
 	DispatchWorkers         int
 	DispatchRadius          int
 	RoundDelay              int
+	SpeedKMH                float64
+	RoadFactor              float64
+	PickupSeconds           int
 	JWTSecret               string
 	EvalEnabled             bool
 	WebhookSecret           string
@@ -58,6 +62,23 @@ func Load() (Config, error) {
 			}
 			*opt.target = n
 		}
+	}
+	c.SpeedKMH, c.RoadFactor, c.PickupSeconds = 20, 1.3, 120
+	for key, target := range map[string]*float64{"ETA_SPEED_KMH": &c.SpeedKMH, "ETA_ROAD_MULTIPLIER": &c.RoadFactor} {
+		if raw := os.Getenv(key); raw != "" {
+			n, err := strconv.ParseFloat(raw, 64)
+			if err != nil || n <= 0 || math.IsNaN(n) || math.IsInf(n, 0) {
+				return Config{}, errors.New(key + " must be finite and positive")
+			}
+			*target = n
+		}
+	}
+	if raw := os.Getenv("ETA_PICKUP_SECONDS"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 || n > 86400 {
+			return Config{}, errors.New("ETA_PICKUP_SECONDS must be between 0 and 86400")
+		}
+		c.PickupSeconds = n
 	}
 	c.JWTSecret = strings.TrimSpace(os.Getenv("JWT_SECRET"))
 	if len(c.JWTSecret) < 32 {
