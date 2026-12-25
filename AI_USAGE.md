@@ -79,3 +79,7 @@ Codex ran a separate local Compose project named tomato8 on ports 18080 and 1543
 Native Go verification, Docker builds, OpenAPI lint and Linux race detection including a live loopback smoke client passed. GNU Make was unavailable on the Windows host. Codex dry-ran the Make recipes in a Linux container and used native Go commands and compiled simulator binaries for verification. No remote load testing, external Gemini requests, paid resources, deployment or Phase 9 work was performed. Local reports and executable files are excluded from version control.
 
 The previous opt-in dispatch, location, query plan and tracking checks were also rerun. All 300 dispatches, 500 position writes and 1,200 synchronized tracking updates succeeded. The 100-stream p95 was 346.82 ms, with zero subscriptions after teardown. The local database volume and six ignored reports retain the demonstration evidence.
+
+## Phase 9 · December 25, 2026
+
+Codex assisted with the three bonus designs, Go middleware, SQL migrations, priority and route calculations, simulator, regression and database checks, OpenAPI and learning guide. It used the existing Go, Gin, River, PostGIS and Docker environment and added golang.org/x/time/rate. The [verification notes](docs/phase-09.md#verification-notes) document failed attempts and measured local results. Benchmarks use synthetic actors and deterministic support fallback. No live AI key, paid infrastructure or remote load test was used. Review thresholds, proxy trust, ETA assumptions and shared-host trade-offs before deployment.

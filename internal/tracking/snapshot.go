@@ -24,17 +24,27 @@ type Snapshot struct {
 	Stale      bool       `json:"location_stale"`
 	ServerTime time.Time  `json:"server_time"`
 	// Shared with support. The public SSE wire format stays unchanged.
+	RoutePickups    int      `json:"-"`
 	RemainingMeters *float64 `json:"-"`
 }
 
 // JourneySQL is the common end of the SELECT for SSE, support and operations.
 // It deliberately excludes rider movements after delivery or cancellation.
 const JourneySQL = `
-        l.last_seen_at,
+        l.last_seen_at, plan.pickups, coalesce(plan.meters,
         CASE WHEN o.status='READY' THEN ST_Distance(l.position,r.pickup)+ST_Distance(r.pickup,o.delivery_location)
-             WHEN o.status='PICKED_UP' THEN ST_Distance(l.position,o.delivery_location) END
+             WHEN o.status='PICKED_UP' THEN ST_Distance(l.position,o.delivery_location) END)
  FROM orders o JOIN restaurants r ON r.id=o.restaurant_id
  LEFT JOIN rider_locations l ON l.rider_id=o.rider_id AND o.status IN ('READY','PICKED_UP')
+ LEFT JOIN LATERAL (
+ SELECT sum(ST_Distance(coalesce(prev,l.position),position)) meters,
+ count(*) FILTER(WHERE kind='PICKED_UP') pickups
+ FROM (SELECT st.kind,st.position,lag(st.position) OVER(ORDER BY st.seq) prev
+ FROM delivery_route_stops target JOIN delivery_route_stops st ON st.route_id=target.route_id AND st.seq<=target.seq
+ WHERE target.order_id=o.id AND target.kind='DELIVERED'
+ AND target.completed_at IS NULL AND target.cancelled_at IS NULL
+ AND st.completed_at IS NULL AND st.cancelled_at IS NULL) legs
+ ) plan ON true
 `
 
 // One statement gives the order, assignment, heartbeat and distances the same view.
@@ -56,7 +66,7 @@ func (g *Gateway) Read(ctx context.Context, id string, actor orders.Actor) (Snap
 	err := g.pool.QueryRow(ctx, `
  SELECT o.id,o.customer_id,o.status,o.rider_id,statement_timestamp(),
         ST_Y(l.position::geometry),ST_X(l.position::geometry),`+JourneySQL+`
- WHERE o.id=$1`, id).Scan(&s.OrderID, &owner, &s.Status, &s.RiderID, &s.ServerTime, &lat, &lng, &s.UpdatedAt, &s.RemainingMeters)
+ WHERE o.id=$1`, id).Scan(&s.OrderID, &owner, &s.Status, &s.RiderID, &s.ServerTime, &lat, &lng, &s.UpdatedAt, &s.RoutePickups, &s.RemainingMeters)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Snapshot{}, orders.ErrNotFound
 	}
@@ -83,7 +93,12 @@ func (s *Snapshot) Estimate(eta ETA) {
 	if s.Stale || s.RiderID == nil || s.Terminal() != "" {
 		s.RemainingMeters = nil
 	}
-	s.ETASeconds = eta.Seconds(s.Status, s.RemainingMeters, s.Stale)
+	status := s.Status
+	if s.RoutePickups > 0 {
+		status = orders.Ready
+		eta.PickupSeconds *= s.RoutePickups
+	}
+	s.ETASeconds = eta.Seconds(status, s.RemainingMeters, s.Stale)
 }
 
 func (s Snapshot) Terminal() string {

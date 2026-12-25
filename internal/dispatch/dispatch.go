@@ -17,6 +17,7 @@ type pickup struct {
 	lat, lng       float64
 	round, backoff int
 	waitSeconds    float64
+	age            float64
 }
 
 // Every competing path starts with the order. A duplicate job sees the winner's commit.
@@ -25,10 +26,11 @@ func (s *Service) Dispatch(ctx context.Context, id string) error {
 		p := pickup{id: id}
 		err := tx.QueryRow(ctx, `
    SELECT ST_Y(r.pickup::geometry),ST_X(r.pickup::geometry),o.dispatch_round,o.dispatch_backoff,
-          coalesce(extract(epoch FROM o.dispatch_after-clock_timestamp()),0)::float8
+          coalesce(extract(epoch FROM o.dispatch_after-clock_timestamp()),0)::float8,
+          extract(epoch FROM statement_timestamp()-o.updated_at)::float8
    FROM orders o JOIN restaurants r ON r.id=o.restaurant_id
    WHERE o.id=$1 AND o.status='READY' AND o.payment_status='PAID' AND o.rider_id IS NULL
-   FOR UPDATE OF o`, id).Scan(&p.lat, &p.lng, &p.round, &p.backoff, &p.waitSeconds)
+   FOR UPDATE OF o`, id).Scan(&p.lat, &p.lng, &p.round, &p.backoff, &p.waitSeconds, &p.age)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -97,14 +99,7 @@ func (s *Service) findRider(ctx context.Context, tx pgx.Tx, p pickup) error {
 		p.round++
 		delay = s.roundDelay
 	}
-	var due time.Time
-	err = tx.QueryRow(ctx, `UPDATE orders SET dispatch_round=$2,dispatch_backoff=least(dispatch_backoff+1,4),
-    dispatch_after=clock_timestamp()+$3*interval '1 second' WHERE id=$1 RETURNING dispatch_after`,
-		p.id, p.round, delay).Scan(&due)
-	if err != nil {
-		return err
-	}
-	return s.enqueue(ctx, tx, p.id, due)
+	return s.retry(ctx, tx, p, delay)
 }
 
 // Called after locking capacity. Never select a different rider from an HTTP handler.

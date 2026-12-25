@@ -3,6 +3,7 @@ package dispatch
 
 import (
 	"context"
+	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/tracking"
 	"time"
 
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/config"
@@ -15,6 +16,9 @@ import (
 )
 
 type Service struct {
+	batch      config.Batch
+	eta        tracking.ETA
+	surge      config.Surge
 	pool       *pgxpool.Pool
 	Client     *river.Client[pgx.Tx]
 	radius     float64
@@ -75,7 +79,10 @@ func New(pool *pgxpool.Pool, cfg config.Config) (*Service, error) {
 	if cfg.RoundDelay == 0 {
 		cfg.RoundDelay = 5
 	}
-	s := &Service{pool: pool, radius: float64(cfg.DispatchRadius), roundDelay: cfg.RoundDelay}
+	if cfg.Surge.Zone == 0 {
+		cfg.Surge = config.Surge{Enabled: cfg.Surge.Enabled, Zone: 1500, Age: 20, Moderate: 1, High: 2}
+	}
+	s := &Service{pool: pool, radius: float64(cfg.DispatchRadius), roundDelay: cfg.RoundDelay, surge: cfg.Surge, batch: cfg.Batch, eta: tracking.ETA{SpeedKMH: cfg.SpeedKMH, RoadFactor: cfg.RoadFactor, PickupSeconds: cfg.PickupSeconds}}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &dispatchWorker{service: s})
 	river.AddWorker(workers, &expireWorker{service: s})
@@ -98,7 +105,11 @@ func New(pool *pgxpool.Pool, cfg config.Config) (*Service, error) {
 }
 
 func (s *Service) enqueue(ctx context.Context, tx pgx.Tx, id string, at time.Time) error {
-	_, err := s.Client.InsertTx(ctx, tx, dispatchArgs{id}, &river.InsertOpts{ScheduledAt: at})
+	opts := &river.InsertOpts{ScheduledAt: at}
+	if s.surge.Enabled {
+		opts.Priority = 3
+	}
+	_, err := s.Client.InsertTx(ctx, tx, dispatchArgs{id}, opts)
 	return err
 }
 

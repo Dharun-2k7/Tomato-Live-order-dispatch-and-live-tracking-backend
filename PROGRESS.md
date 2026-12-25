@@ -95,10 +95,18 @@
 - [x] [Full results](docs/phase-08.md#local-results--december-25-2026) include the original smoke measurement issue, rerun, deliberate contention, environment and interpretation limits.
 - [x] Earlier opt-in regressions also passed. All 300 dispatches, 500 location writes and 1,200 expected tracking frames succeeded. Tracking p95 was 346.82 ms with zero subscriptions remaining.
 - [ ] Hosting, remote CI and live Gemini remain unverified. No remote load testing authorized.
-- [ ] Obtain Phase 9 approval.
+- [x] Phase 9 approved.
+
+## Phase 9 · December 25, 2026
+- [x] Token buckets, bounded registry, trusted proxy settings and independent switches
+- [x] Geographic pressure, River retry priorities and admin statistics
+- [x] Two-order plans, rider route endpoint, tracking and support ETA
+- [x] [Local demonstration and interview guide](docs/phase-09.md)
+- [x] Local Docker build, PostGIS tests, Linux race detector, OpenAPI lint and seven migrations verified
+- [x] All 300 orders delivered, 111 routes closed, six database audits passed. Tracking p95 increased to 17.40 ms.
+- [ ] Obtain approval before Phase 10
 
 ## Upcoming phases
-- [ ] 9. Bonus batching, surge and rate limiting
 - [ ] 10. Final deployment checks and walkthrough
 
 Evaluation actors, signed mock payments, rider pings, offers, assignments, live tracking, grounded fallback and operational delay reports are available locally. Actual refunds are outside the mock payment contract. See [architecture](ARCHITECTURE.md).

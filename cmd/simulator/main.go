@@ -15,6 +15,7 @@ import (
 )
 
 type config struct {
+	Incompatible                                                       bool
 	Mode, BaseURL, Report                                              string
 	Riders, Customers, Restaurants, Orders, Capacity, Concurrency, SSE int
 	Duration, Ping, Poll, Timeout, Drain                               time.Duration
@@ -26,7 +27,8 @@ type config struct {
 func options(args []string) (config, error) {
 	var c config
 	f := flag.NewFlagSet("simulator", flag.ContinueOnError)
-	f.StringVar(&c.Mode, "mode", "smoke", "smoke, standard, evaluation, race, or recovery")
+	f.BoolVar(&c.Incompatible, "incompatible", false, "place second batching destination far away")
+	f.StringVar(&c.Mode, "mode", "smoke", "smoke, standard, evaluation, race, recovery, rate-limit, surge or batching")
 	f.StringVar(&c.BaseURL, "base-url", "http://localhost:8080", "Tomato Live origin")
 	f.BoolVar(&c.AllowRemote, "allow-remote", false, "allow an explicitly authorized remote HTTPS origin")
 	f.StringVar(&c.Report, "report", "", "new JSON report file (default reports/<mode>-<run ID>.json)")
@@ -72,6 +74,18 @@ func options(args []string) (config, error) {
 		}
 	}
 	switch c.Mode {
+	case "batching":
+		defaults(1, 1, 2, 2, 2, 2)
+		if c.Riders != 1 || c.Orders != 2 || c.Capacity != 2 || c.Restaurants != 1 {
+			return c, fmt.Errorf("batching requires one rider with capacity two, one restaurant and two orders")
+		}
+	case "surge":
+		defaults(8, 1, 16, 16, 4, 2)
+	case "rate-limit":
+		defaults(2, 1, 1, 1, 0, 1)
+		if c.Riders < 2 {
+			return c, fmt.Errorf("rate-limit requires two riders")
+		}
 	case "smoke":
 		defaults(5, 2, 10, 10, 5, 30)
 	case "standard":
@@ -106,6 +120,10 @@ func options(args []string) (config, error) {
 	}
 	if (c.Mode == "race" || c.Mode == "recovery") && (c.Riders < 2 || c.Orders < 2 || c.Concurrency < 2 || c.SSE < 2) {
 		return c, fmt.Errorf("scenario requires at least two riders, orders, concurrent requests and streams")
+	}
+	if c.Mode == "rate-limit" {
+		c.Orders = 0
+		c.SSE = 0
 	}
 	return c, nil
 }

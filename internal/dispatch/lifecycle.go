@@ -27,6 +27,11 @@ func (s *Service) OnTransition(ctx context.Context, tx pgx.Tx, before, after ord
 		if before.RiderID == nil {
 			return nil
 		}
+	case orders.PickedUp:
+		if err := one(ctx, tx, "SELECT id FROM riders WHERE id=$1 FOR UPDATE", before.RiderID); err != nil {
+			return err
+		}
+		return advance(ctx, tx, after.ID, after.Status)
 	case orders.Delivered:
 		// Close the accepted assignment below.
 	default:
@@ -36,6 +41,9 @@ func (s *Service) OnTransition(ctx context.Context, tx pgx.Tx, before, after ord
    WHERE id=$1 AND active_deliveries>0`, before.RiderID); err != nil {
 		return err
 	}
-	return one(ctx, tx, `UPDATE assignments SET status=$3,closed_at=clock_timestamp()
-  WHERE order_id=$1 AND rider_id=$2 AND status='ACTIVE'`, after.ID, before.RiderID, after.Status)
+	if err := one(ctx, tx, `UPDATE assignments SET status=$3,closed_at=clock_timestamp()
+  WHERE order_id=$1 AND rider_id=$2 AND status='ACTIVE'`, after.ID, before.RiderID, after.Status); err != nil {
+		return err
+	}
+	return advance(ctx, tx, after.ID, after.Status)
 }

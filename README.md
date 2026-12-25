@@ -1,5 +1,7 @@
 # Tomato Live
 
+[Phase 9](docs/phase-09.md) adds per-user and per-IP rate limits, demand-aware retries and two-order routes. All three switches default to true. Set RATE_LIMIT_ENABLED, SURGE_ENABLED or BATCHING_ENABLED to false independently and recreate the API to disable a policy. Apply migrations 006 and 007 even when disabled. The rider can read their active plan at GET /api/riders/{id}/route. Admins can inspect GET /api/admin/surge?lat=12.9716&lng=77.5946. The [local walkthrough](docs/phase-09.md#local-walkthrough) covers reproducible demos, database checks and comparison with Phase 8. Deployment is pending.
+
 [Phase 8](docs/phase-08.md) adds a standalone HTTP/SSE simulator, competition contract checks and a separate read-only database audit. The local evaluation created 300 orders across 120 seconds with 100 moving riders. It delivered 254 in that window and 46 during drain. See the [measurements and limitations](docs/phase-08.md#local-results--december-25-2026).
 
 A Go backend for food delivery. [Phase 7](docs/phase-07.md) answers order questions and classifies delays using committed PostgreSQL records. [Phase 6](docs/phase-06.md) streams order updates, rider location and estimated delivery time. Review [dispatch and offers](docs/phase-05.md), [rider locations](docs/phase-04.md), [orders and signed payments](docs/phase-03.md), [authentication](docs/phase-02.md) and [the Go foundation](docs/phase-01.md). See [progress](PROGRESS.md), [architecture](ARCHITECTURE.md) and [AI assistance](AI_USAGE.md).
@@ -143,7 +145,7 @@ docker compose restart api
 docker compose exec db psql -U tomato -c "TABLE schema_migrations"
 ```
 
-Expect 200 then 503 during the outage. Retry readiness after PostgreSQL starts. Expect 200 again and five application migrations after restarting the API. River records its own versions in river_migration. Use `docker compose down` to stop without deleting the database volume.
+Expect 200 then 503 during the outage. Retry readiness after PostgreSQL starts. Expect 200 again and seven application migrations after restarting the API. River records its own versions in river_migration. Use `docker compose down` to stop without deleting the database volume.
 
 TEST_DATABASE_URL enables integration tests in a disposable schema. Use the local Compose database only. Without this variable, the integration test skips. See the [Phase 2 guide](docs/phase-02.md) for the trusted local admin command and Linux race checks.
 

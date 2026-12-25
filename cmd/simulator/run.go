@@ -63,6 +63,10 @@ func (s *simulation) run(parent context.Context) {
 		return
 	}
 	c := s.c
+	if c.Mode == "rate-limit" {
+		s.rateCheck(parent)
+		return
+	}
 	rng := rand.New(rand.NewSource(c.Seed))
 	// Precompute routes so scheduling cannot change the random sequence.
 	riders := make([]*rider, len(s.a.Riders))
@@ -107,6 +111,9 @@ generate:
 		}
 		k := rng.Intn(c.Restaurants)
 		j := &job{index: i, customer: s.a.Customers[i%c.Customers], shop: s.a.Restaurants[k], pickup: s.pickups[k], destination: randomPoint(rng, c)}
+		if c.Mode == "batching" && c.Incompatible && i == 1 {
+			j.destination.Lat += 0.023
+		}
 		select {
 		case queue <- j:
 		case <-ctx.Done():
@@ -117,6 +124,9 @@ generate:
 	}
 	close(queue)
 	workers.Wait()
+	if c.Mode == "surge" {
+		s.addSupply(drive, ctx, &drivers)
+	}
 	for sleep(ctx, 100*time.Millisecond) {
 		s.m.Lock()
 		done := s.m.Delivered+s.m.Cancelled == s.m.Created
@@ -131,6 +141,37 @@ generate:
 	s.streams.Wait()
 	if ctx.Err() != nil {
 		s.m.fail("deadline or interruption")
+	}
+}
+
+// Hold back the entire fleet for ten seconds. Seed actual fresh riders via
+// the evaluation API. No synthetic change to a production timeout is needed.
+func (s *simulation) addSupply(stop, ctx context.Context, drivers *sync.WaitGroup) {
+	if !sleep(ctx, time.Until(s.m.WindowStart.Add(10*time.Second))) {
+		return
+	}
+	s.m.WaitingBeforeSupply = s.m.Ready
+	var group actors
+	c := s.c
+	data := body(map[string]any{"riders": c.Riders, "customers": 0, "restaurants": 0, "near": point{c.Lat, c.Lng}, "rider_capacity": c.Capacity})
+	if s.call(ctx, "actors", "/api/eval/actors", nil, data, &group, 200) == 0 || len(group.Riders) != c.Riders {
+		s.m.fail("supply count mismatch")
+		return
+	}
+	for i, a := range group.Riders {
+		if a.Capacity != c.Capacity || uuid.Validate(a.ID) != nil || a.Token == "" {
+			s.m.fail("invalid rider")
+			return
+		}
+		rng := rand.New(rand.NewSource(c.Seed + int64(i) + 1))
+		r := &rider{actor: a, pos: randomPoint(rng, c), rng: rng}
+		drivers.Go(func() { r.ping(ctx, s); r.drive(stop, ctx, s, i) })
+	}
+	if sleep(ctx, 3*time.Second) {
+		s.m.Lock()
+		s.m.WaitingThreeSecondsLater = s.m.Ready - s.m.Assigned
+		fmt.Println("Unassigned before supply and three seconds later:", s.m.WaitingBeforeSupply, s.m.WaitingThreeSecondsLater)
+		s.m.Unlock()
 	}
 }
 

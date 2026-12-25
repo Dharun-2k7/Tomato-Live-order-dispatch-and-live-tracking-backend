@@ -48,7 +48,7 @@ func (s *Service) scan(row pgx.Row) (facts, error) {
 	var f facts
 	err := row.Scan(&f.OrderID, &f.Owner, &f.Status, &f.RiderID, &f.ServerTime,
 		&f.Payment, &f.Created, &f.PaidAt, &f.AssignedAt, &f.StatusAt, &f.Retrying, &f.ExpiredAt,
-		&f.Events, &f.UpdatedAt, &f.RemainingMeters)
+		&f.Events, &f.UpdatedAt, &f.RoutePickups, &f.RemainingMeters)
 	if err != nil {
 		return facts{}, err
 	}

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Tomato Live
-  version: 0.8.0
+  version: 0.9.0
   description: Send JSON with Content-Type application/json. All responses include X-Request-ID. Log in, then paste the token alone into Authorize.
 servers:
   - url: /
@@ -68,6 +68,7 @@ paths:
               rider:
                 value: {email: rider@example.org, password: local-example, role: rider}
       responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
         '201':
           description: Registered
           content:
@@ -94,6 +95,7 @@ paths:
                 password: {$ref: '#/components/schemas/Password'}
             example: {email: demo@example.org, password: local-example}
       responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Authenticated
           content:
@@ -157,6 +159,7 @@ paths:
                 rider_capacity: {type: integer, minimum: 1, maximum: 2147483647}
             example: {riders: 1, restaurants: 1, customers: 1, near: {lat: 12.9716, lng: 77.5946}, rider_capacity: 2}
       responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Actors with unique IDs and one-hour tokens
           content:
@@ -203,6 +206,7 @@ paths:
             schema: {$ref: '#/components/schemas/Point'}
             example: {lat: 12.9716, lng: 77.5946}
       responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Stored the heartbeat or ignored a superseded write
           content:
@@ -226,6 +230,68 @@ paths:
               example: {error: {code: RIDER_NOT_FOUND, message: Rider profile not found., request_id: example-id}}
         '422': {$ref: '#/components/responses/Invalid'}
         '500': {$ref: '#/components/responses/Internal'}
+  /api/admin/surge:
+    get:
+      operationId: getSurge
+      summary: Admin demand and supply around a point (supply both coordinates or neither)
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: lat, in: query, schema: {type: number, minimum: -90, maximum: 90, default: 12.9716}}
+        - {name: lng, in: query, schema: {type: number, minimum: -180, maximum: 180, default: 77.5946}}
+      responses:
+        '200':
+          description: Area totals and retry policy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  lat: {type: number}
+                  lng: {type: number}
+                  zone_meters: {type: integer}
+                  effective_radius_meters: {type: number}
+                  waiting_orders: {type: integer}
+                  eligible_riders: {type: integer}
+                  available_capacity: {type: integer}
+                  surge_score: {type: number}
+                  classification: {type: string, enum: [NORMAL, MODERATE, HIGH, NO_SUPPLY, CAPPED]}
+                  policy: {type: string, enum: [disabled, exponential, short_retry, fast_retry]}
+                  retry_cap_seconds: {type: integer}
+                  capped: {type: boolean}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/riders/{id}/route:
+    get:
+      operationId: getRiderRoute
+      summary: Read own remaining shared stops in visit order
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '200':
+          description: Empty stops and version zero without an active plan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, detour_seconds, stops]
+                properties:
+                  version: {type: integer}
+                  detour_seconds: {type: integer}
+                  stops:
+                    type: array
+                    maxItems: 4
+                    items:
+                      type: object
+                      properties:
+                        order_id: {type: string, format: uuid}
+                        kind: {type: string, enum: [PICKED_UP, DELIVERED]}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Internal'}
   /api/riders/{id}/offers:
     get:
       operationId: listRiderOffers
@@ -234,6 +300,7 @@ paths:
       parameters:
         - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Empty array when there are no current offers
           content:
@@ -308,6 +375,7 @@ paths:
               total: 45000
               delivery_location: {lat: 12.9716, lng: 77.5946}
       responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
         '201':
           description: Order created or replayed
           content:
@@ -504,6 +572,7 @@ paths:
                 question: {type: string, minLength: 1, maxLength: 500, pattern: '\S'}
             example: {order_id: 28e59a27-fde2-4b00-8e6b-ac8d39ad73c0, question: 'Where is my order?'}
       responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Current committed order facts. An unavailable ETA is null.
           content:
@@ -778,6 +847,14 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
           example: {error: {code: INVALID_CREDENTIALS, message: Invalid email or password., request_id: example-id}}
+    RateLimited:
+      description: Too many requests in this category
+      headers:
+        Retry-After: {description: Seconds until retry, schema: {type: integer, minimum: 1}}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {error: {code: RATE_LIMIT_EXCEEDED, message: Too many requests. Please try again later., request_id: example-id}}
     Unauthorized:
       description: Invalid credentials or unavailable identity
       content:

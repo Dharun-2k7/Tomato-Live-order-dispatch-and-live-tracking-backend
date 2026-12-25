@@ -37,30 +37,37 @@ func mountWithSupport(router *gin.Engine, pool *pgxpool.Pool, cfg config.Config,
 		return nil, err
 	}
 	a := accounts{pool, auth.Tokens{Key: []byte(cfg.JWTSecret)}}
+	router.RemoteIPHeaders = []string{"X-Forwarded-For"}
+	if err := router.SetTrustedProxies(cfg.Limits.Proxies); err != nil {
+		return nil, err
+	}
+	limits := newRegistry(cfg.Limits)
 	docs(router)
 	api := router.Group("/api")
 	api.Use(func(c *gin.Context) { c.Header("Cache-Control", "no-store") })
-	api.POST("/auth/register", validate((*auth.Registration).Valid, a.register))
-	api.POST("/auth/login", validate((*auth.Credentials).Valid, a.login))
+	api.POST("/auth/register", limits.limit("register"), validate((*auth.Registration).Valid, a.register))
+	api.POST("/auth/login", limits.limit("login"), validate((*auth.Credentials).Valid, a.login))
 	api.GET("/auth/me", authenticate(a.tokens), a.me)
 	assistance := supportAPI{help}
-	api.POST("/support/ask", authenticate(a.tokens), requireRole("customer", "admin"), validate((*question).valid, assistance.ask))
+	api.POST("/support/ask", authenticate(a.tokens), requireRole("customer", "admin"), limits.limit("support"), validate((*question).valid, assistance.ask))
 	api.GET("/admin/delays", authenticate(a.tokens), requireRole("admin"), assistance.delays)
+	api.GET("/admin/surge", authenticate(a.tokens), requireRole("admin"), surgeArea(service))
 	if cfg.EvalEnabled {
+		api.POST("/eval/actors", limits.limit("eval"), validate((*auth.ActorRequest).Valid, a.seed))
 		api.GET("/eval/pickup", authenticate(a.tokens), requireRole("restaurant"), a.pickup)
-		api.POST("/eval/actors", validate((*auth.ActorRequest).Valid, a.seed))
 	}
 
 	api.POST("/riders/:id/location", authenticate(a.tokens), requireRole("rider"), requireOwner("id"),
-		updateLocation(locations.Store{Pool: pool}))
+		limits.limit("location"), updateLocation(locations.Store{Pool: pool}))
 
 	offers := offerAPI{service}
 	inbox := api.Group("/riders/:id/offers", authenticate(a.tokens), requireRole("rider"), requireOwner("id"))
-	inbox.GET("", offers.list)
+	api.GET("/riders/:id/route", authenticate(a.tokens), requireRole("rider"), requireOwner("id"), limits.limit("poll"), riderRoute(pool))
+	inbox.GET("", limits.limit("poll"), offers.list)
 	inbox.POST("/:offerId/accept", offers.accept)
 	o := orderAPI{store: orders.Store{Pool: pool, OnTransition: service.OnTransition}}
 	group := api.Group("/orders", authenticate(a.tokens))
-	group.POST("", requireRole("customer"), validate((*orders.CreateInput).Valid, o.create))
+	group.POST("", requireRole("customer"), limits.limit("orders"), validate((*orders.CreateInput).Valid, o.create))
 	group.GET("/:id", checkOrderID, o.get)
 	gateway := tracking.New(pool, tracking.ETA{SpeedKMH: cfg.SpeedKMH, RoadFactor: cfg.RoadFactor, PickupSeconds: cfg.PickupSeconds})
 	group.GET("/:id/track", requireRole("customer", "admin"), checkOrderID, track(gateway))

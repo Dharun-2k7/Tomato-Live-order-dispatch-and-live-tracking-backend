@@ -109,6 +109,9 @@ func (s *Service) Accept(ctx context.Context, rider, id string) (Offer, error) {
 		if err = one(ctx, tx, "UPDATE orders SET rider_id=$2,updated_at=clock_timestamp() WHERE id=$1 AND rider_id IS NULL", offer.OrderID, rider); err != nil {
 			return err
 		}
+		if err = s.tryBatch(ctx, tx, rider, offer.OrderID); err != nil {
+			return err
+		}
 		return one(ctx, tx, `INSERT INTO order_events(order_id,previous_status,new_status,actor_id,event_type,offer_id)
    VALUES($1,'READY','READY',$2,'OFFER_ACCEPTED',$3)`, offer.OrderID, rider, id)
 	})

@@ -156,3 +156,11 @@ Public documentation reviewed December 23, 2026. Account balances and actual dep
 * [Standard GitHub-hosted runners](https://docs.github.com/en/actions/concepts/billing-and-usage) are free for public repositories. No paid runners or cloud credentials are required for tests.
 
 This configuration targets competition demonstrations. Sustained 50,000-order days have not been benchmarked. Free hosting cannot guarantee uninterrupted background processing or availability through January 31, 2027. Pause when quotas run out. Do not enable billing or provision paid resources.
+
+## Phase 9 · Demand and shared delivery routes
+
+The [implementation guide](docs/phase-09.md) covers configuration, queries and limitations. No extra process or service is required. Gin uses per-category process-local token buckets for validated peer IPs or authenticated subjects. Restarts reset limits. Trust only verified proxy CIDRs. Payment callbacks and open streams stay outside this middleware.
+
+River uses local PostGIS demand and remaining rider slots after unsuccessful nearest-rider searches. Pressure and waiting age influence durable retry timing and priority. The existing rider row still controls capacity. A score cannot reserve a slot.
+
+Acceptance, assignment and optional plan creation commit together. Order → offer when applicable → rider → location when needed → route is the lock order. Partner state is read under rider serialization. Migration 006 adds demand indexing and retry counts. Migration 007 ties one open route to a rider and two assignments, storing ordered stops and their outcomes. Disabling creation does not disable stop maintenance. Stop updates notify both order channels on commit. SSE and support use the pending route prefix through the authorized order's drop. The ordered list is rider-only. A slow or sleeping process delays retries, while restart recovery reads persisted state.

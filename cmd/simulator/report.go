@@ -30,6 +30,7 @@ func summarize(ds []time.Duration) distribution {
 }
 
 type report struct {
+	WaitingBeforeSupply, WaitingThreeSecondsLater                                                                       int
 	RejectedAuth, Unexpected429, Expected429                                                                            int
 	Config                                                                                                              config
 	RunID                                                                                                               string

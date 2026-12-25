@@ -45,7 +45,7 @@ func testDB(t *testing.T) *pgxpool.Pool {
 		}
 		pool.Close()
 	})
-	for _, name := range []string{"002_identities.sql", "003_orders.sql", "004_dispatch.sql", "005_tracking.sql"} {
+	for _, name := range []string{"002_identities.sql", "003_orders.sql", "004_dispatch.sql", "005_tracking.sql", "006_surge.sql", "007_routes.sql"} {
 		sql, err := migrations.Files.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)

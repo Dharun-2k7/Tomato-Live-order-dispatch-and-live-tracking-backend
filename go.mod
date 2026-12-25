@@ -12,6 +12,7 @@ require (
 	github.com/swaggo/files/v2 v2.0.2
 	golang.org/x/crypto v0.50.0
 	golang.org/x/term v0.49.0
+	golang.org/x/time v0.16.0
 	google.golang.org/genai v1.85.0
 )
 

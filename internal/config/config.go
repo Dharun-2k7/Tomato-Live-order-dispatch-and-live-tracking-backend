@@ -9,6 +9,9 @@ import (
 )
 
 type Config struct {
+	Batch                   Batch
+	Surge                   Surge
+	Limits                  Limits
 	AI                      AI
 	Delays                  Thresholds
 	Port                    int
@@ -104,6 +107,15 @@ func Load() (Config, error) {
 			return Config{}, errors.New("PAYMENT_WEBHOOK_TOLERANCE_SECONDS must be a positive integer")
 		}
 		c.WebhookToleranceSeconds = n
+	}
+	if err := c.loadBatch(); err != nil {
+		return Config{}, err
+	}
+	if err := c.loadSurge(); err != nil {
+		return Config{}, err
+	}
+	if err := c.loadLimits(); err != nil {
+		return Config{}, err
 	}
 	if err := c.loadSupport(); err != nil {
 		return Config{}, err

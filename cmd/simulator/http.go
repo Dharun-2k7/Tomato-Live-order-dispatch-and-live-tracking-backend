@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -100,6 +101,12 @@ func (s *simulation) call(ctx context.Context, name, path string, h headers, dat
 		if expected, ok := out.(string); ok && expected != e.Error.Code {
 			return 0
 		}
+		if code == 429 {
+			delay, err := strconv.Atoi(res.Header.Get("Retry-After"))
+			if err != nil || delay <= 0 || e.Error.Code != "RATE_LIMIT_EXCEEDED" {
+				return 0
+			}
+		}
 	} else if out != nil && json.Unmarshal(payload, out) != nil {
 		return 0
 	}
@@ -107,8 +114,39 @@ func (s *simulation) call(ctx context.Context, name, path string, h headers, dat
 	return code
 }
 
+func (s *simulation) rateCheck(ctx context.Context) {
+	s.m.WindowStart = time.Now().UTC()
+	poll := func(a actor, want ...int) int {
+		var result struct{ Offers []offer }
+		return s.call(ctx, "offers", "/api/riders/"+a.ID+"/offers", bearer(a), nil, &result, want...)
+	}
+	a, b := s.a.Riders[0], s.a.Riders[1]
+	if poll(a, 200) == 0 {
+		return
+	}
+	for range 100 {
+		if poll(a, 200, 429) == 429 {
+			break
+		}
+	}
+	if s.m.Expected429 != 1 {
+		s.m.fail("expected polling throttle")
+	}
+	poll(b, 200)
+	if sleep(ctx, time.Second) {
+		poll(a, 200)
+	} else {
+		s.m.fail("interrupted")
+	}
+	s.m.WindowEnd = time.Now().UTC()
+	fmt.Println("Expected polling throttles:", s.m.Expected429)
+}
+
 func (s *simulation) seed(ctx context.Context) bool {
 	c := s.c
+	if c.Mode == "surge" {
+		c.Riders = 0
+	}
 	data := body(map[string]any{"riders": c.Riders, "customers": c.Customers, "restaurants": c.Restaurants, "near": point{c.Lat, c.Lng}, "rider_capacity": c.Capacity})
 	if s.call(ctx, "actors", "/api/eval/actors", nil, data, &s.a, 200) == 0 {
 		return false

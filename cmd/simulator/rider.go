@@ -14,9 +14,14 @@ import (
 
 type rider struct {
 	actor
-	pos, target                    point
-	rng                            *rand.Rand
-	trips                          []*job
+	pos, target point
+	rng         *rand.Rand
+	trips       []*job
+	paired      bool
+	plan        []struct {
+		ID   string `json:"order_id"`
+		Kind string
+	}
 	picked                         bool
 	lastMove, lastPing, pauseUntil time.Time
 }
@@ -105,7 +110,19 @@ func (r *rider) step(ctx context.Context, s *simulation) {
 		}
 		return
 	}
+	if s.c.Mode == "batching" && !r.paired {
+		return
+	}
 	index := 0
+	if len(r.plan) > 0 {
+		index = slices.IndexFunc(r.trips, func(j *job) bool { return j.id == r.plan[0].ID })
+		if index < 0 {
+			s.m.fail("unknown route stop")
+			r.plan = nil
+			return
+		}
+		r.picked = r.plan[0].Kind == "DELIVERED"
+	}
 	j := r.trips[index]
 	target := j.pickup
 	if r.picked {
@@ -114,6 +131,9 @@ func (r *rider) step(ctx context.Context, s *simulation) {
 	r.pos = move(r.pos, target, distance)
 	if r.pos != target {
 		return
+	}
+	if len(r.plan) > 0 {
+		r.plan = r.plan[1:]
 	}
 	if !r.picked {
 		if !s.status(ctx, j, r.actor, "PICKED_UP") {
@@ -260,6 +280,21 @@ func (r *rider) accept(ctx context.Context, s *simulation, j *job, f offer) {
 		return
 	}
 	r.trips = append(r.trips, j)
+	if len(r.trips) == 2 {
+		r.paired = true
+		var route struct {
+			Stops []struct {
+				ID   string `json:"order_id"`
+				Kind string
+			}
+		}
+		if s.call(ctx, "route", "/api/riders/"+r.ID+"/route", bearer(r.actor), nil, &route, 200) == 200 {
+			r.plan = route.Stops
+			if s.c.Mode == "batching" && (len(r.plan) > 0) == s.c.Incompatible {
+				s.m.fail("unexpected route compatibility")
+			}
+		}
+	}
 	if len(r.trips) == 1 {
 		r.lastMove = time.Now()
 	}

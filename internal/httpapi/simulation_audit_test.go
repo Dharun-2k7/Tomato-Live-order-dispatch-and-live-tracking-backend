@@ -58,6 +58,18 @@ func TestSimulationAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("orders=%d payments=%d delivered=%d cancelled=%d assignments=%d offers=%d expired=%d", n, paid, delivered, cancelled, assigned, offers, expired)
+	var batches, rejected, retries, invalid int
+	var mean float64
+	err = tx.QueryRow(ctx, scope+`SELECT count(*),coalesce(avg(detour_seconds),0)::float8,
+ (SELECT count(*) FROM assigned WHERE batch_rejected),
+ (SELECT coalesce(sum(surge_retries),0) FROM batch),
+ count(*) FILTER(WHERE r.closed_at IS NULL OR EXISTS(SELECT FROM delivery_route_stops s WHERE s.route_id=r.id AND
+ (s.order_id NOT IN (r.first_order,r.second_order) OR (s.cancelled_at IS NULL AND s.completed_at IS NULL))))
+ FROM delivery_routes r JOIN batch b ON b.id=r.second_order`, prefix).Scan(&batches, &mean, &rejected, &retries, &invalid)
+	if err != nil || invalid != 0 {
+		t.Fatal("route audit", invalid, err)
+	}
+	t.Logf("routes=%d rejected=%d mean_detour_s=%.2f surge_retries=%d", batches, rejected, mean, retries)
 	if n != r.Config.Orders || n != r.Created || n != paid || n != delivered+cancelled || paid != r.Paid || delivered != r.Delivered || cancelled != r.Cancelled || assigned != r.Assigned {
 		t.Error("incomplete or mismatched report")
 	}
