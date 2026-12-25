@@ -11,6 +11,7 @@ import (
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/config"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const testKey = "test-key-only-0123456789abcdef0123456789abcdef"
@@ -59,8 +60,16 @@ func TestAuthorization(t *testing.T) {
 }
 
 func TestDocsAndValidation(t *testing.T) {
+	// River requires a pool at construction. No validation case opens a connection.
+	pool, err := pgxpool.New(t.Context(), "postgres://localhost:1/unused?sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
 	r := Router(func(context.Context) error { return nil })
-	Mount(r, nil, config.Config{JWTSecret: testKey})
+	if _, err = Mount(r, pool, config.Config{JWTSecret: testKey}); err != nil {
+		t.Fatal(err)
+	}
 	for _, path := range []string{"/docs", "/docs/openapi.yaml", "/docs/swagger-ui.css", "/docs/swagger-ui-bundle.js"} {
 		w := request(r, path, "", "")
 		if w.Code != 200 || w.Body.Len() == 0 {
@@ -88,7 +97,9 @@ func TestDocsAndValidation(t *testing.T) {
 		}
 	}
 	enabled := Router(func(context.Context) error { return nil })
-	Mount(enabled, nil, config.Config{JWTSecret: testKey, EvalEnabled: true})
+	if _, err = Mount(enabled, pool, config.Config{JWTSecret: testKey, EvalEnabled: true}); err != nil {
+		t.Fatal(err)
+	}
 	for _, body := range []string{
 		"{}", strings.Replace(dataset, "100", "-1", 1), strings.Replace(dataset, "100", "1001", 1),
 		strings.Replace(dataset, "12.9716", "91", 1), strings.Replace(dataset, "77.5946", "181", 1),

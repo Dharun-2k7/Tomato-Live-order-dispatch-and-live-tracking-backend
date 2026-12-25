@@ -1,6 +1,6 @@
 # Tomato Live
 
-A Go backend for food delivery. [Orders, payments and idempotency](docs/phase-03.md), [Rider locations and PostGIS](docs/phase-04.md). See [progress](PROGRESS.md), [architecture](ARCHITECTURE.md) and [AI assistance](AI_USAGE.md).
+A Go backend for food delivery. [Orders, payments and idempotency](docs/phase-03.md), [Rider locations and PostGIS](docs/phase-04.md), [River dispatch and rider offers](docs/phase-05.md). See [progress](PROGRESS.md), [architecture](ARCHITECTURE.md) and [AI assistance](AI_USAGE.md).
 
 ## Run on Windows
 
@@ -43,6 +43,8 @@ The API listens on all container interfaces. Compose publishes only to localhost
 | GET /api/auth/me | 200 with the current identity, requires Authorization Bearer |
 | POST /api/eval/actors | 200 when explicitly enabled, otherwise 404 |
 | POST /api/riders/:id/location | Rider's own JWT and JSON lat/lng. 200 with rider_id, updated and updated_at |
+| GET /api/riders/:id/offers | Own rider JWT. 200 with `{"offers":[{"offer_id":"uuid","order_id":"uuid"}]}` or `{"offers":[]}` |
+| POST /api/riders/:id/offers/:offerId/accept | Own JWT, no body. 200 with offer_id and order_id. Deadline reached returns 409 OFFER_EXPIRED |
 | POST /api/orders | Customer JWT and Idempotency-Key. 201 original snapshot, 409 for a changed request under the same key |
 | GET /api/orders/:id | 200 for the owning customer, responsible restaurant, assigned rider or admin |
 | POST /api/orders/:id/status | 200 for an authorized transition, 409 for a state conflict |
@@ -65,7 +67,13 @@ Use the [PowerShell and Postman walkthrough](docs/phase-03.md#powershell-lab) fo
 
 1. Create one restaurant and one customer via evaluation or registration. Place an order with a new key. Repeat the request to receive the same order.
 2. Before payment, restaurant acceptance returns 409. Generate a signed mock event locally with `go run ./cmd/mockpayment -order <uuid> -amount 45000`. Set PAYMENT_WEBHOOK_SECRET in the terminal first. Send the exact body with its X-Signature header.
-3. Payment leaves the order PLACED. Use the restaurant JWT to send ACCEPTED, then READY. Customer cancellation is allowed before READY. The restaurant or admin can cancel until pickup. Paid cancellation flags REFUND_REQUIRED. A payment received after cancellation gets 409. No actual charge or refund occurs.
+3. Payment leaves the order PLACED. Use the restaurant JWT to send ACCEPTED, then READY. This queues dispatch. Customer cancellation is allowed before READY. The restaurant or admin can cancel until pickup. Paid cancellation flags REFUND_REQUIRED. A payment received after cancellation gets 409. No actual charge or refund occurs.
+
+### Rider offers
+
+Run the [full PowerShell or Postman demo](docs/phase-05.md#powershell-walkthrough). A worker offers the order to a nearby rider for 30 seconds. Accept with that rider's token, then send PICKED_UP and DELIVERED. Each open offer holds a slot. Delivery or permitted cancellation frees it. After the deadline the inbox hides the offer even during a queue delay.
+
+The API and River run in one process. Use a direct PostgreSQL URL and a role allowed to apply application and River migrations. With DATABASE_MAX_CONNECTIONS=5 the defaults are DISPATCH_WORKERS=3, DISPATCH_RADIUS_METERS=5000 and DISPATCH_ROUND_DELAY_SECONDS=5. Budget one additional direct connection for River. Startup runs both migration sets automatically. No second service is required. When Render sleeps, work waits for wake-up. No continuous availability or dispatch guarantee through January 31, 2027 is possible on this free deployment.
 
 ### Test and recover
 
@@ -86,7 +94,7 @@ docker compose restart api
 docker compose exec db psql -U tomato -c "TABLE schema_migrations"
 ```
 
-Expect 200 then 503 during the outage. Retry readiness after PostgreSQL starts. Expect 200 again and three application migrations after restarting the API. Use `docker compose down` to stop without deleting the database volume.
+Expect 200 then 503 during the outage. Retry readiness after PostgreSQL starts. Expect 200 again and four application migrations after restarting the API. River records its own versions in river_migration. Use `docker compose down` to stop without deleting the database volume.
 
 TEST_DATABASE_URL enables integration tests in a disposable schema. Use the local Compose database only. Without this variable, the integration test skips. See the [Phase 2 guide](docs/phase-02.md) for the trusted local admin command and Linux race checks.
 

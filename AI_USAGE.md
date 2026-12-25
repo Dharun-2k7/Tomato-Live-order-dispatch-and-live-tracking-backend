@@ -35,3 +35,13 @@ The learner specified the rider-only ping contract, offline boundary, search, be
 Codex used database statement time for ordering, a strict 60-second freshness cutoff, a default 5 km radius and ten candidates, with rider UUID as the distance tie-breaker. It ran real database tests in disposable schemas, a local HTTP benchmark, two EXPLAIN ANALYZE queries, Go checks and the Linux race detector. The first benchmark failed its final-coordinate assertion after comparing rounded JSON to unrounded floating-point arithmetic. The corrected test verifies both coordinates per UUID at transmitted precision. Only the corrected results appear in PROGRESS.md.
 
 The live Compose walkthrough created two riders, one restaurant and one customer in the local database. It verified accepted pings, role and owner failures, input errors and a single final position. No hosted test, manual Postman session, Phase 5 worker or assignment implementation was attempted. Learner review and Phase 5 approval remain pending.
+
+## December 24, 2026 · Phase 5
+
+The user approved asynchronous dispatch only, with the same free hosting constraints. Codex inspected the order hook, authentication, location search and schema, checked River documentation and installed APIs, then added migrations, workers, rider endpoints, tests, configuration and the [Phase 5 lesson](docs/phase-05.md). No external AI runtime, paid infrastructure or tracking features were added.
+
+Design choices include one assignment per order for this lifecycle, an order-first lock sequence, reserved capacity during a 30-second offer, a database wall-clock acceptance decision, three workers by default and bounded scheduled retries with periodic recovery. Tests use isolated PostgreSQL schemas. The old direct rider assignment fixtures now exercise acceptance.
+
+Native and Linux runs initially failed a validation fixture that passed a nil pool and ignored route setup errors. Codex corrected the harness, made location freshness evaluation follow the lock, reran the full suites and checked the served YAML as text after a PowerShell byte-array comparison failed. Local Go, Linux race, Docker, PostGIS, restart, outage and OpenAPI checks passed. Two 120-second workloads completed 300 deliveries each. The final run measured mean 93.92 ms and p95 368.51 ms using in-process Gin requests. No hosted throughput inference is warranted.
+
+The live Docker demos left local evaluation identities, a delivered order and a cancelled order. The database tests remove their temporary schemas. Remote CI, Render, Neon, manual Postman use and learner review remain unverified. Phase 6 requires approval.

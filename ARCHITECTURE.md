@@ -1,6 +1,6 @@
 # Tomato Live architecture
 
-## Running through Phase 4
+## Running through Phase 5
 
 ```mermaid
 flowchart LR
@@ -18,6 +18,12 @@ flowchart LR
     Gin -->|Raw bytes and signature| Webhook
     Webhook -->|Verified payment| Orders
     Orders -->|Transactions| Pool
+    Orders -->|READY and job in one transaction| River[(River tables)]
+    River -->|Async job| Worker
+    Worker --> Nearest
+    Worker -->|Reserve, expire, reconcile| Pool
+    Verification -->|Own inbox and acceptance| Offers
+    Offers --> Pool
     Gin -->|Evaluation mode only| Batch
     Batch --> Pool
     Startup -->|embedded migrations| Pool
@@ -28,7 +34,7 @@ One stateless Go binary runs in Docker. Compose supplies local PostGIS. The Rend
 
 The startup goroutine retries migration failures with exponential delay capped at 30 seconds. Each attempt has a 30-second deadline. A transaction-scoped advisory lock serializes startup migrations across overlapping deploys. PostgreSQL commits each batch of schema changes and version records together. Use immutable unique filenames with three-digit prefixes. Add new files to change the schema. Only transactional SQL is supported.
 
-The five-connection pool is shared by requests. Shutdown drains HTTP before closing the pool.
+River runs its versioned migrations before workers start. Allow one extra listener session beyond the five pooled database connections. Shutdown drains HTTP and then River before closing the pool.
 
 ## Identity and access
 
@@ -58,7 +64,7 @@ stateDiagram-v2
 
 **Create.** Hash the normalized typed request with SHA-256. A unique (customer, endpoint, key) tuple selects one writer. Store the generated order ID and original response in the same transaction as the new order and first event. A deferred order foreign key allows reservation first. With PostgreSQL READ COMMITTED, the losing INSERT waits for the competing transaction and then a separate SELECT can see the committed result. An identical retry gets the original 201 and body. Changed input gets 409. A rollback frees the key. There is no expiry policy in Phase 3.
 
-**Update.** Lock the order before changing its state. The transition hook and append-only history share the same transaction. A failing hook rolls back both the change and its event.
+**Update.** Payment and transitions take a FOR UPDATE lock on the same order. A trigger blocks ordinary updates, deletes and truncation of history. OnTransition runs inside the transaction. A forced failure after enqueue rolls back READY, its event and the job. Rider selection runs exclusively in the worker. Acceptance and expiry append READY → READY events linked to the offer. System expiration has no human actor.
 
 **Payment.** The server verifies a timestamped HMAC over the original bytes before decoding. The tolerance defaults to 300 seconds in either direction. The payment table enforces unique provider event IDs and a single success per order. Only committed successes consume event IDs. PAID still requires restaurant acceptance. If cancellation commits first, a later signed success receives 409 and is not recorded. If payment commits first, cancellation records REFUND_REQUIRED. Refund execution and real payment reconciliation are outside the mock. The signing key comes from the environment and must be separate from the JWT secret.
 
@@ -70,7 +76,15 @@ The Phase 2 table already has the required primary and foreign key rider_id, geo
 
 The search joins locations to rider capacity, applies a strict age below 60 seconds, excludes previously offered UUIDs, and filters by ST_DWithin. The result includes geodesic distance in metres and is ordered by ST_Distance then rider UUID. The caller can supply a radius, candidate limit, exclusions and a pgx pool or transaction. A 5 km search on a synthetic 10,000-point grid used GiST, while a 100 km search covering the whole grid used other indexes and a sequential scan. See the [measurement details](docs/phase-04.md).
 
-Reading a candidate conveys no right to its remaining capacity. Phase 5 must lock and recheck before reserving. Location writes do not update counters. LatestForOrder reads the latest assigned position internally. Future tracking must authorize locations and report freshness. There is no public location list.
+Reading a candidate conveys no right to its remaining capacity. The worker locks and rechecks before reserving. Location writes do not update counters. LatestForOrder reads the latest assigned position internally. Future tracking must authorize locations and report freshness. There is no public location list.
+
+## Dispatch transactions
+
+PostgreSQL holds both the River queue and application rows. READY inserts dispatch_order with InsertTx. A worker locks a paid, unassigned READY order and checks for a pending offer. It searches up to 100 candidates within 5 km, skips busy rider rows, rechecks capacity and locks the location before checking heartbeat age and distance. Reservation, the offer and its scheduled expire_offer job commit together. An order may have many historical offers, one pending offer and one assignment over its lifetime.
+
+Lock the order first, an existing offer second, then rider capacity, rider location if needed and finally assignment changes. Expiration and cancellation update a pending offer conditionally. Only the winner decrements the reservation. Acceptance checks clock_timestamp() after waiting for locks. A timely acceptance moves one reserved slot to active, inserts the assignment and updates the order reference. Assigned orders stay READY. Delivery closes the assignment and releases capacity. Cancellation clears the order reference and retains assignment history.
+
+No candidates triggers scheduled retries at 1, 2, 4, 8 and then 16 seconds. Exhausting alternatives starts a new round after a configurable delay. Startup and 30-second reconciliation enqueue up to 200 overdue orders per pass. Delayed or duplicated jobs recheck the database. Render sleep pauses all work. See the [Phase 5 guide](docs/phase-05.md) for failure cases, locks and measured results.
 
 ## Endpoint contract
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/auth"
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/config"
+	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/database"
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/migrations"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -44,7 +45,7 @@ func testDB(t *testing.T) *pgxpool.Pool {
 		}
 		pool.Close()
 	})
-	for _, name := range []string{"002_identities.sql", "003_orders.sql"} {
+	for _, name := range []string{"002_identities.sql", "003_orders.sql", "004_dispatch.sql"} {
 		sql, err := migrations.Files.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
@@ -53,6 +54,9 @@ func testDB(t *testing.T) *pgxpool.Pool {
 			t.Fatal(err)
 		}
 	}
+	if err := database.MigrateRiver(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
 	return pool
 }
 
@@ -60,7 +64,9 @@ func TestIntegration(t *testing.T) {
 	pool := testDB(t)
 	ctx := context.Background()
 	r := Router(pool.Ping)
-	Mount(r, pool, config.Config{JWTSecret: testKey, EvalEnabled: true})
+	if _, err := Mount(r, pool, config.Config{JWTSecret: testKey, EvalEnabled: true}); err != nil {
+		t.Fatal(err)
+	}
 	const register = "/api/auth/register"
 	const login = "/api/auth/login"
 	const seed = "/api/eval/actors"

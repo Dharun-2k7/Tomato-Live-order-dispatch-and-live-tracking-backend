@@ -38,15 +38,18 @@ func (db *DB) Pool() *pgxpool.Pool { return db.pool }
 func (db *DB) Close() { db.pool.Close() }
 
 // Initialize runs independently so liveness stays available during a database cold start.
-func (db *DB) Initialize(ctx context.Context) {
+func (db *DB) Initialize(ctx context.Context, startWorkers func() error) {
 	delay := time.Second
 	for ctx.Err() == nil {
 		attempt, cancel := context.WithTimeout(ctx, 30*time.Second)
 		err := migrate(attempt, db.pool)
 		cancel()
+		if err == nil && ctx.Err() == nil {
+			err = startWorkers()
+		}
 		if err == nil {
 			db.migrated.Store(true)
-			log.Print("database migrations complete")
+			log.Print("database migrations complete and workers started")
 			return
 		}
 		if ctx.Err() != nil {

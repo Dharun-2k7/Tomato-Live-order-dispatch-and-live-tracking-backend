@@ -38,14 +38,31 @@ func run() error {
 
 	gin.SetMode(gin.ReleaseMode)
 	router := httpapi.Router(db.Ready)
-	httpapi.Mount(router, db.Pool(), cfg)
+	service, err := httpapi.Mount(router, db.Pool(), cfg)
+	if err != nil {
+		return err
+	}
 	server := &http.Server{
 		Addr:              fmt.Sprintf("0.0.0.0:%d", cfg.Port),
 		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-	go db.Initialize(ctx)
+	backgroundDone := make(chan struct{})
+	go func() {
+		defer close(backgroundDone)
+		db.Initialize(ctx, func() error { return service.Client.Start(context.Background()) })
+	}()
+	defer func() {
+		stop()
+		<-backgroundDone
+		drain, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := service.Client.Stop(drain); err != nil {
+			log.Print("worker drain timed out, cancelling active jobs")
+			service.Client.StopAndCancel(context.Background())
+		}
+	}()
 	result := make(chan error, 1)
 	go func() {
 		log.Printf("starting HTTP on %s", server.Addr)

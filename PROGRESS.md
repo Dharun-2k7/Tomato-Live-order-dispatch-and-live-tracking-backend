@@ -48,10 +48,21 @@
 - [x] Corrected benchmark run. 100 riders, 500 successful updates, zero failures, 20.00/s over 25 seconds, mean 99.68 ms, P95 165.81 ms. Verified 100 latest rows and 100 final coordinate pairs.
 - [x] EXPLAIN ANALYZE on 10,000 synthetic stationary points used GiST at 5 km and a different plan at 100 km. See [the full results](docs/phase-04.md).
 - [ ] Hosted performance, 1,000 and 10,000 moving riders, remote CI and manual Postman/Swagger interaction remain unverified.
-- [ ] Obtain Phase 5 approval.
+- [x] Phase 5 approved.
+
+## Phase 5 · December 24, 2026
+
+- [x] M4 local implementation with River v0.51.3, transactional READY, 30-second offers, acceptance, expiration, retry and reconciliation.
+- [x] Application migration 004 and River migrations applied. One pending offer per order, unique assignment and database capacity checks.
+- [x] Own-rider inbox and acceptance contracts at /docs. Redocly lint and served YAML verified.
+- [x] Tested 100 simultaneous accepts, 50 competing orders, cross-rider attempts, late acceptance blocked on a lock, cancellation, delivery, duplicate jobs, worker restart and database recovery.
+- [x] Go formatting, vet, build, uncached tests, Linux race detection and Docker build passed locally after a validation fixture fix.
+- [x] Final 120.02-second local run delivered all 300 orders with 100 riders. Mean 93.92 ms, p95 368.51 ms, peak load 2, zero failed requests, duplicate assignments or capacity violations. [Method and limits](docs/phase-05.md#workload-measurements).
+- [x] Local Docker delivery, restart over a real offer deadline, database outage and graceful API shutdown checked.
+- [ ] Remote CI, hosted deployment, live provider performance and manual Postman verification remain open.
+- [ ] Obtain Phase 6 approval.
 
 ## Upcoming phases
-- [ ] 5. River dispatch, delivery offers and capacity
 - [ ] 6. SSE tracking and ETA
 - [ ] 7. M7 Gemini tool calls, grounded fallback and operational classifications
 - [ ] 8. Complete mandatory contract checks including /docs, integration tests and simulator

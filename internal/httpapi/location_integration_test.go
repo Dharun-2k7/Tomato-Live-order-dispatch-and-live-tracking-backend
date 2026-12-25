@@ -247,10 +247,8 @@ func TestLatestLocationForOrder(t *testing.T) {
 	if _, err := store.LatestForOrder(ctx, id); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal("unexpected snapshot", err)
 	}
-	// The isolated fixture links a rider until Phase 5 implements assignment.
-	if _, err := l.pool.Exec(t.Context(), "UPDATE orders SET rider_id=$1 WHERE id=$2", l.rider.ID, id); err != nil {
-		t.Fatal(err)
-	}
+	l.ready(t, id)
+	l.assign(t, id)
 	expect(t, request(l.api, locationPath(l.rider.ID), `{"lat":17.5,"lng":75.25}`, l.rider.Token), 200)
 	p, err := store.LatestForOrder(ctx, id)
 	if err != nil || p.RiderID != l.rider.ID || p.Lat != 17.5 || p.Lng != 75.25 || p.UpdatedAt.IsZero() {

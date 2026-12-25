@@ -3,6 +3,7 @@ package orders
 import (
 	"context"
 	"errors"
+	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/database"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -10,7 +11,7 @@ import (
 
 type Store struct {
 	Pool *pgxpool.Pool
-	// Run future dispatch changes in the status transaction.
+	// Enqueue or release capacity in the status transaction.
 	OnTransition func(context.Context, pgx.Tx, Order, Order) error
 }
 
@@ -51,7 +52,7 @@ func recordEvent(ctx context.Context, tx pgx.Tx, id string, previous *string, ne
 
 func (s Store) Transition(ctx context.Context, id string, actor Actor, next string) (Order, error) {
 	var after Order
-	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+	err := database.WithTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		before, err := lockOrder(ctx, tx, id)
 		if err != nil {
 			return err
@@ -61,12 +62,15 @@ func (s Store) Transition(ctx context.Context, id string, actor Actor, next stri
 		}
 		after = before
 		after.Status = next
+		if next == Cancelled {
+			after.RiderID = nil
+		}
 		if next == Cancelled && before.PaymentStatus == Paid {
 			after.PaymentStatus = RefundRequired
 		}
 		_, err = tx.Exec(ctx, `
- UPDATE orders SET status=$2,payment_status=$3,updated_at=clock_timestamp()
- WHERE id=$1`, id, next, after.PaymentStatus)
+ UPDATE orders SET status=$2,payment_status=$3,rider_id=$4,updated_at=clock_timestamp()
+ WHERE id=$1`, id, next, after.PaymentStatus, after.RiderID)
 		if err != nil {
 			return err
 		}

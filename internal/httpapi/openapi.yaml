@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Tomato Live
-  version: 0.4.0
+  version: 0.5.0
   description: Send JSON with Content-Type application/json. All responses include X-Request-ID. Log in, then paste the token alone into Authorize.
 servers:
   - url: /
@@ -211,6 +211,58 @@ paths:
               example: {error: {code: RIDER_NOT_FOUND, message: Rider profile not found., request_id: example-id}}
         '422': {$ref: '#/components/responses/Invalid'}
         '500': {$ref: '#/components/responses/Internal'}
+  /api/riders/{id}/offers:
+    get:
+      operationId: listRiderOffers
+      summary: List the authenticated rider's unexpired pending offers
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Empty array when there are no current offers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [offers]
+                properties:
+                  offers:
+                    type: array
+                    items: {$ref: '#/components/schemas/Offer'}
+              example: {offers: [{offer_id: 626ee7e1-ae79-4759-968a-85cd61a3748e, order_id: 614eaeb1-9256-4d30-8821-4d78c4c11b80}]}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/riders/{id}/offers/{offerId}/accept:
+    post:
+      operationId: acceptOffer
+      summary: Accept your pending offer within 30 seconds
+      description: No body required. The order remains READY until the assigned rider picks it up.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: offerId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Assignment committed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Offer'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: OFFER_NOT_FOUND
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '409':
+          description: OFFER_EXPIRED, OFFER_UNAVAILABLE or RIDER_INELIGIBLE
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '500': {$ref: '#/components/responses/Internal'}
   /api/orders:
     post:
       operationId: createOrder
@@ -277,7 +329,7 @@ paths:
     post:
       operationId: changeOrderStatus
       summary: Apply one authorized order transition
-      description: The restaurant accepts a paid order and marks it READY. Only the assigned rider can pick up or deliver. Customers can cancel before READY. Restaurants and admins can cancel before pickup. Paid cancellation flags a required refund.
+      description: The restaurant accepts a paid order and marks it READY, which queues asynchronous dispatch. Only the assigned rider can pick up or deliver. Customers can cancel before READY. Restaurants and admins can cancel before pickup. Paid cancellation flags a required refund.
       security: [{bearerAuth: []}]
       parameters:
         - {$ref: '#/components/parameters/OrderID'}
@@ -379,6 +431,13 @@ components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
   schemas:
+    Offer:
+      type: object
+      required: [offer_id, order_id]
+      additionalProperties: false
+      properties:
+        offer_id: {type: string, format: uuid}
+        order_id: {type: string, format: uuid}
     Money:
       type: integer
       format: int64

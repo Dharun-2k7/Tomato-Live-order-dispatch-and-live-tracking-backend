@@ -11,6 +11,9 @@ type Config struct {
 	Port                    int
 	DatabaseURL             string
 	MaxConnections          int32
+	DispatchWorkers         int
+	DispatchRadius          int
+	RoundDelay              int
 	JWTSecret               string
 	EvalEnabled             bool
 	WebhookSecret           string
@@ -35,6 +38,26 @@ func Load() (Config, error) {
 			return Config{}, errors.New("DATABASE_MAX_CONNECTIONS must be between 1 and 10")
 		}
 		c.MaxConnections = int32(n)
+	}
+	c.DispatchWorkers = min(3, max(1, int(c.MaxConnections)-2))
+	c.DispatchRadius = 5000
+	c.RoundDelay = 5
+	for _, opt := range []struct {
+		name   string
+		target *int
+		limit  int
+	}{
+		{"DISPATCH_WORKERS", &c.DispatchWorkers, max(1, int(c.MaxConnections)-1)},
+		{"DISPATCH_RADIUS_METERS", &c.DispatchRadius, 100000},
+		{"DISPATCH_ROUND_DELAY_SECONDS", &c.RoundDelay, 300},
+	} {
+		if value := os.Getenv(opt.name); value != "" {
+			n, err := strconv.Atoi(value)
+			if err != nil || n < 1 || n > opt.limit {
+				return Config{}, errors.New(opt.name + " must be between 1 and " + strconv.Itoa(opt.limit))
+			}
+			*opt.target = n
+		}
 	}
 	c.JWTSecret = strings.TrimSpace(os.Getenv("JWT_SECRET"))
 	if len(c.JWTSecret) < 32 {

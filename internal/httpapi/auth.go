@@ -5,6 +5,7 @@ import (
 
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/auth"
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/config"
+	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/dispatch"
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/locations"
 	"github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/internal/orders"
 	"github.com/gin-gonic/gin"
@@ -18,7 +19,11 @@ type accounts struct {
 	tokens auth.Tokens
 }
 
-func Mount(router *gin.Engine, pool *pgxpool.Pool, cfg config.Config) {
+func Mount(router *gin.Engine, pool *pgxpool.Pool, cfg config.Config) (*dispatch.Service, error) {
+	service, err := dispatch.New(pool, cfg)
+	if err != nil {
+		return nil, err
+	}
 	a := accounts{pool, auth.Tokens{Key: []byte(cfg.JWTSecret)}}
 	docs(router)
 	api := router.Group("/api")
@@ -33,13 +38,18 @@ func Mount(router *gin.Engine, pool *pgxpool.Pool, cfg config.Config) {
 	api.POST("/riders/:id/location", authenticate(a.tokens), requireRole("rider"), requireOwner("id"),
 		updateLocation(locations.Store{Pool: pool}))
 
-	o := orderAPI{store: orders.Store{Pool: pool}}
+	offers := offerAPI{service}
+	inbox := api.Group("/riders/:id/offers", authenticate(a.tokens), requireRole("rider"), requireOwner("id"))
+	inbox.GET("", offers.list)
+	inbox.POST("/:offerId/accept", offers.accept)
+	o := orderAPI{store: orders.Store{Pool: pool, OnTransition: service.OnTransition}}
 	group := api.Group("/orders", authenticate(a.tokens))
 	group.POST("", requireRole("customer"), validate((*orders.CreateInput).Valid, o.create))
 	group.GET("/:id", checkOrderID, o.get)
 	group.POST("/:id/status", checkOrderID, validate((*statusInput).valid, o.transition))
 	api.POST("/payments/webhook", signedWebhook(cfg.WebhookSecret, cfg.WebhookToleranceSeconds),
 		validate((*orders.Payment).Valid, o.pay))
+	return service, nil
 }
 
 func internalError(c *gin.Context) {

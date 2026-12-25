@@ -32,7 +32,9 @@ type orderLab struct {
 
 func orderRouter(t *testing.T, pool *pgxpool.Pool) http.Handler {
 	r := Router(pool.Ping)
-	Mount(r, pool, config.Config{JWTSecret: testKey, EvalEnabled: true, WebhookSecret: mockKey, WebhookToleranceSeconds: 300})
+	if _, err := Mount(r, pool, config.Config{JWTSecret: testKey, EvalEnabled: true, WebhookSecret: mockKey, WebhookToleranceSeconds: 300}); err != nil {
+		t.Fatal(err)
+	}
 	return r
 }
 
@@ -260,10 +262,7 @@ func TestOrderPermissionsAndHistory(t *testing.T) {
 	orderResponse(t, l.change(id, orders.Ready, l.restaurant.Token), 200, orders.Ready, orders.Paid)
 	expect(t, l.change(id, orders.Cancelled, l.customer.Token), 409)
 	expect(t, l.change(id, orders.PickedUp, l.rider.Token), 403)
-	// The isolated fixture links a rider until Phase 5 implements assignment.
-	if _, err := l.pool.Exec(t.Context(), "UPDATE orders SET rider_id=$1 WHERE id=$2", l.rider.ID, id); err != nil {
-		t.Fatal(err)
-	}
+	l.assign(t, id)
 	orderResponse(t, get(l.rider.Token), 200, orders.Ready, orders.Paid)
 	expect(t, get(l.otherRider.Token), 403)
 	expect(t, l.change(id, orders.PickedUp, l.otherRider.Token), 403)
@@ -275,7 +274,7 @@ func TestOrderPermissionsAndHistory(t *testing.T) {
 	expect(t, l.change(id, orders.Delivered, l.rider.Token), 409)
 	expect(t, l.change(id, orders.Cancelled, l.restaurant.Token), 409)
 
-	l.count(t, 5, "SELECT count(*) FROM order_events WHERE order_id=$1", id)
+	l.count(t, 5, "SELECT count(*) FROM order_events WHERE order_id=$1 AND event_type='STATUS'", id)
 	l.count(t, 1, "SELECT count(*) FROM order_events WHERE order_id=$1 AND previous_status='READY' AND new_status='PICKED_UP' AND actor_id=$2", id, l.rider.ID)
 	for _, sql := range []string{"DELETE FROM order_events WHERE order_id=$1", "UPDATE order_events SET actor_id=actor_id WHERE order_id=$1"} {
 		if _, err := l.pool.Exec(t.Context(), sql, id); err == nil {
@@ -289,7 +288,8 @@ func TestTransitionHookRollback(t *testing.T) {
 	id := l.create(t)
 	expect(t, l.pay(paymentBody(id, "evt_hook")), 200)
 	expect(t, l.change(id, orders.Accepted, l.restaurant.Token), 200)
-	stop := errors.New("abort transition")
+	stop := errors.New("abort after enqueue")
+	service := dispatchService(t, l.pool)
 	store := orders.Store{Pool: l.pool, OnTransition: func(ctx context.Context, tx pgx.Tx, before, after orders.Order) error {
 		var status string
 		if err := tx.QueryRow(ctx, "SELECT status FROM orders WHERE id=$1", id).Scan(&status); err != nil {
@@ -297,6 +297,9 @@ func TestTransitionHookRollback(t *testing.T) {
 		}
 		if before.Status != orders.Accepted || after.Status != orders.Ready || status != orders.Ready {
 			t.Fatal("hook outside transaction")
+		}
+		if err := service.OnTransition(ctx, tx, before, after); err != nil {
+			return err
 		}
 		return stop
 	}}
@@ -306,4 +309,5 @@ func TestTransitionHookRollback(t *testing.T) {
 	}
 	l.count(t, 1, "SELECT count(*) FROM orders WHERE id=$1 AND status='ACCEPTED'", id)
 	l.count(t, 2, "SELECT count(*) FROM order_events WHERE order_id=$1", id)
+	l.count(t, 0, "SELECT count(*) FROM river_job")
 }

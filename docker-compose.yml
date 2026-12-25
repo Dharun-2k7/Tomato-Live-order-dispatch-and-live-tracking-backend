@@ -24,6 +24,9 @@ services:
       EVAL_ENABLED: ${EVAL_ENABLED:-false}
       DATABASE_URL: postgres://tomato:tomato_dev@db:5432/tomato?sslmode=disable
       DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-5}
+      DISPATCH_WORKERS: ${DISPATCH_WORKERS:-}
+      DISPATCH_RADIUS_METERS: ${DISPATCH_RADIUS_METERS:-5000}
+      DISPATCH_ROUND_DELAY_SECONDS: ${DISPATCH_ROUND_DELAY_SECONDS:-5}
     ports:
       - "127.0.0.1:${PORT:-8080}:8080"
     depends_on:

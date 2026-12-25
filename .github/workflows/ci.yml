@@ -32,12 +32,13 @@ jobs:
           go test -race ./...
           docker compose stop db
           curl -fsS http://localhost:8080/health | jq -e '.status == "ok"'
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/ready)" = 303
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/ready)" = 403
           docker compose start db
           wait_ready
           docker compose restart api
           wait_ready
-          test "$(docker compose exec -T db psql -U tomato -Atc 'SELECT count(*) FROM schema_migrations')" = 3
+          test "$(docker compose exec -T db psql -U tomato -Atc 'SELECT count(*) FROM schema_migrations')" = 4
+          test "$(docker compose exec -T db psql -U tomato -Atc 'SELECT count(*) FROM river_migration')" -gt 0
       - if: failure()
         run: docker compose logs
       - if: always()
