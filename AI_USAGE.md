@@ -1,5 +1,17 @@
 # AI assistance log
 
+## December 27, 2026 · Submission verification
+
+The developer chose the Go, PostGIS and River stack, supplied the competition requirements, configured Railway and Google AI Studio and tested checkout in the browser. The developer chose to keep restaurant acceptance manual and paused the proposed automatic storefront workflow.
+
+Codex assisted with design, implementation, tests, troubleshooting and documentation. It checked the public GitHub deployment and CI records, compared the deployed OpenAPI file with commit `9f52b02` and used isolated browser contexts to open the homepage, login, demo entry and Swagger. It also checked authentication failures, zero-count actor requests, signed empty webhook validation and aggregate Neon records in read-only transactions. No hosted load test was performed.
+
+The final local check without database settings passed 29 top-level tests and skipped 48. The separate [CI run](https://github.com/Dharun-2k7/Tomato-Live-order-dispatch-and-live-tracking-backend/actions/runs/52084641881) ran the PostGIS-backed suite with the Go race detector. The local three-minute reconciliation experiment and Neon CLI launcher are outside the submitted build. Production used 30-second recovery checks during this review.
+
+**Limitations.** One hosted tour reached assignment without a recorded delivery. A complete hosted SSE journey, live bonus behavior and an independent Gemini provider trace remain open. A history scan found the shared competition webhook test value in an early README. Private environment files are excluded from Git. Rotate any private credentials shared during troubleshooting and never include them in reports.
+
+**Runtime AI.** Gemini can select one allowlisted read-only tool from filtered keywords. Go verifies access and uses stored facts for the answer. The simulator and private demo deliberately use local fallback. See [support design](ARCHITECTURE.md#how-support-reads-one-consistent-order).
+
 ## December 23, 2026 · Phase 1
 
 The learner specified the architecture, ₹0 budget, evaluation contract and approval boundary. Codex drafted the Go application, tests, embedded migration, Docker and Render configuration, CI workflow, operating instructions and learning notes. Codex consulted provider documentation for limits and deployment settings.

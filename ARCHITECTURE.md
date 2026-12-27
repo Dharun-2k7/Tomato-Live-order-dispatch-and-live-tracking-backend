@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart LR
-    Client -->|HTTPS on Render| Gin
+    Client -->|HTTPS on Railway| Gin
     Gin -->|GET /health| Liveness
     Gin -->|GET /ready| Pool
     Gin -->|Registration and login| Accounts
@@ -43,13 +43,78 @@ flowchart LR
     Pool -->|direct TLS on Neon| PostgreSQL
 ```
 
-One stateless Go binary runs in Docker. Compose supplies local PostGIS. The Render Blueprint targets a single Free web service with Neon as the persistent store. Render terminates HTTPS. The process listens on 0.0.0.0 at PORT. The container filesystem holds no application state.
+One stateless Go binary runs in Docker. Compose supplies local PostGIS. Railway terminates HTTPS and runs one container for the API, React assets, workers and gateway. Neon holds the durable data. The Render Blueprint remains an alternative. The process listens on 0.0.0.0 at PORT. The container filesystem holds no application state.
 
 The startup goroutine retries migration failures with exponential delay capped at 30 seconds. Each attempt has a 30-second deadline. A transaction-scoped advisory lock serializes startup migrations across overlapping deploys. PostgreSQL commits each batch of schema changes and version records together. Use immutable unique filenames with three-digit prefixes. Add new files to change the schema. Only transactional SQL is supported.
 
 After application SQL commits, River runs its own versioned migrations. Workers start after both steps. Readiness checks database initialization and calls postgis_version() within three seconds. The tracking listener reconnects independently. Readiness alone does not prove that notifications are flowing. The pool replaces unusable connections on demand. Five pooled connections serve HTTP, River jobs, maintenance and tracking reads. Tracking can use at most two concurrently on this pool. Idle connections retire after two minutes. One direct listener each for River and tracking brings the normal maximum to seven database sessions per process. Budget for overlapping deploys. A transaction passes its own pgx.Tx to every helper. Reconciliation collects rows before inserting jobs.
 
 Shutdown drains HTTP for up to ten seconds, allows River eight seconds to finish, requests cancellation if needed and closes the pool last. A hard stop leaves work for recovery. No paid worker or cache is needed.
+
+## Data model
+
+[Versioned SQL migrations](migrations) define these relationships. The diagram shows the main ownership paths. Optional links allow an order to exist before payment or assignment.
+
+```mermaid
+erDiagram
+    users ||--o| restaurants : operates
+    users ||--o| riders : rides
+    users ||--o{ orders : places
+    restaurants ||--o{ orders : prepares
+    riders ||--o| rider_locations : reports
+    orders ||--|| idempotency_keys : identifies
+    orders ||--o| payment_events : confirms
+    orders ||--|{ order_events : records
+    orders ||--o{ dispatch_offers : generates
+    riders ||--o{ dispatch_offers : receives
+    dispatch_offers ||--o| assignments : creates
+    orders ||--o| assignments : permits
+    riders ||--o{ assignments : fulfills
+    riders ||--o{ delivery_routes : follows
+    delivery_routes ||--|{ delivery_route_stops : contains
+    orders ||--o{ delivery_route_stops : requires
+```
+
+| Invariant | Database enforcement |
+|---|---|
+| A retried submission identifies the same order | Composite primary key on customer, endpoint and request key. The stored request hash detects changed input. |
+| Only one successful payment per order | Unique provider event ID and unique order ID. A failed transaction rolls back both payment and order changes. |
+| One pending offer and one assignment per order | A partial unique index protects pending offers. The assignment primary key is the order ID. A composite foreign key ties it to the matching rider and offer. |
+| Concurrent work cannot overfill a rider | Conditional updates and a check constraint keep reservations plus active deliveries within capacity. |
+| Fresh, bounded location storage | One row per rider, conditional updates and a GiST index on the geography point. This trades GPS history for bounded storage. |
+
+## From payment to pickup
+
+```mermaid
+sequenceDiagram
+    participant P as Payment provider
+    participant K as Restaurant
+    participant A as Gin API
+    participant D as PostgreSQL and River
+    participant W as Worker
+    participant R as Rider
+    participant C as Customer
+    P->>A: Signed payment event
+    A->>D: Record payment and mark paid
+    K->>A: ACCEPTED then READY
+    A->>D: Commit READY and dispatch job together
+    W->>D: Lock order and reserve nearest eligible rider
+    W->>D: Save pending offer and scheduled expiry atomically
+    R->>A: Read offers and accept
+    alt Valid at database time
+        A->>D: Convert reservation to active assignment
+        D-->>A: Notify after commit
+        A-->>C: SSE rider_assigned with current snapshot
+        R->>A: GPS pings and PICKED_UP
+        A->>D: Persist each authorized update
+        A-->>C: SSE movement, ETA and status
+    else Deadline reached
+        A->>D: Release pending reservation once and enqueue retry
+        A-->>R: 409 OFFER_EXPIRED
+    end
+```
+
+The scheduled expiry worker handles silence even when no acceptance arrives. A late acceptance takes the same guarded expiry path if the offer is still pending. A new attempt excludes riders already tried in the round. The order remains `READY` while assigned until pickup.
 
 ## Identity and access
 
@@ -99,7 +164,7 @@ PostgreSQL holds both the River queue and application rows. READY inserts dispat
 
 Lock the order first, an existing offer second, then rider capacity, rider location if needed and finally assignment changes. Expiration and cancellation update a pending offer conditionally. Only the winner decrements the reservation. Acceptance checks clock_timestamp() after waiting for locks. A timely acceptance moves one reserved slot to active, inserts the assignment and updates the order reference. Assigned orders stay READY. Delivery closes the assignment and releases capacity. Cancellation clears the order reference and retains assignment history.
 
-No candidates triggers scheduled retries at 1, 2, 4, 8 and then 16 seconds. Exhausting alternatives starts a new round after a configurable delay. Startup and 30-second reconciliation enqueue up to 200 overdue orders per pass. Delayed or duplicated jobs recheck the database. Render sleep pauses all work. See the [Phase 5 guide](docs/phase-05.md) for failure cases, locks and measured results.
+With no candidates the default backoff is 1, 2, 4, 8 and then 16 seconds. Surge policy can shorten this delay. Exhausting alternatives starts a new round after a configurable delay. Startup and 30-second reconciliation enqueue up to 200 overdue orders per pass. Delayed or duplicated jobs recheck the database. Service suspension pauses both dispatch and tracking. See the [Phase 5 guide](docs/phase-05.md) for failure cases, locks and measured results.
 
 ## Live order tracking
 
@@ -111,7 +176,7 @@ After interruption, the gateway retries with a delay from one to 30 seconds, rei
 
 ## Endpoint contract
 
-Implemented routes include GET /health, GET /ready, POST /api/auth/register, POST /api/auth/login, GET /api/auth/me, POST /api/eval/actors when enabled, GET /docs and GET /docs/openapi.yaml. The following routes are implemented locally.
+Implemented routes include GET /health, GET /ready, POST /api/auth/register, POST /api/auth/login, GET /api/auth/me, POST /api/eval/actors when enabled, GET /docs and GET /docs/openapi.yaml. The [published schema](https://tomato-live-production-8f855b41.up.railway.app/docs/openapi.yaml) documents the following routes. See the [verification table](README.md#feature-status-and-evidence) for the checks completed on Railway.
 
 | Method and path | Required behavior |
 |---|---|
@@ -149,9 +214,9 @@ Use only a project without billing. Recheck [Gemini pricing](https://ai.google.d
 
 ## Free deployment limits
 
-Public documentation reviewed December 23, 2026. Account balances and actual deployment remain unverified.
+The December 27 deployment used Railway in US East and Neon in Singapore. Cross-region round trips add latency to multi-statement transactions. Reproduce the local load test separately before drawing conclusions about hosted throughput.
 
-* [Render Free](https://render.com/docs/free) grants 750 instance hours per workspace each month. After 15 minutes without inbound traffic, the service may sleep. Its free instance has [512 MB and 0.1 CPU](https://render.com/docs/blueprint-spec). The API, workers and streams stop together. A cold start can exceed an offer deadline. Do not send synthetic keep-alive traffic. Check build and egress allowances before deployment.
+* [Railway Free](https://docs.railway.com/pricing/free-plan) includes a monthly usage grant of $5. Exhaustion pauses service until renewal. River queue traffic, 30-second recovery jobs and tracking listener probes after 45 seconds of inactivity can prevent sleep even without visitors. A single process keeps deployment simple but workers, streams and HTTP share resources and restart together.
 * [Neon Free](https://neon.com/docs/introduction/plans) includes 100 CU-hours and 5 GB egress per project per month, with 1 GB storage per project subject to the account cap. Continuous 0.25 CU operation for 400 hours would exhaust that compute budget. Polling can keep the database awake. Bound retries and retention, update locations in place and monitor consumption.
 * [Standard GitHub-hosted runners](https://docs.github.com/en/actions/concepts/billing-and-usage) are free for public repositories. No paid runners or cloud credentials are required for tests.
 

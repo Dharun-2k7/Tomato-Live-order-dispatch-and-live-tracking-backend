@@ -1,5 +1,18 @@
 # Project progress
 
+## Submission snapshot · December 27, 2026
+
+The checklists below record earlier phase results. This snapshot supersedes the historical hosting tasks. Railway replaced Render for the submitted service.
+
+- [x] [Public application](https://tomato-live-production-8f855b41.up.railway.app/), [Swagger](https://tomato-live-production-8f855b41.up.railway.app/docs) and private browser checks for the landing page, login and demo entry.
+- [x] Public main commit `9f52b02` matched the successful GitHub production deployment and the hosted OpenAPI schema during verification.
+- [x] Neon PostGIS 3.5.7, nine application migrations, River migrations and recent reconciliation jobs confirmed.
+- [x] Zero-count evaluator request, unauthorized access rejection and payment signature checks. [Detailed evidence](README.md#feature-status-and-evidence).
+- [ ] Verify repository creation against the official brief unlock timestamp.
+- [ ] Run an isolated hosted evaluator journey through delivery, duplicate submission, payment replay, rider movement and SSE reconnect.
+- [ ] Independently confirm authenticated Gemini selection, hosted batching, surge and per-rider throttling.
+- [ ] Verify a complete hosted private tour. Monitor both providers' free quotas during judging.
+
 ## Phase 1 · December 23, 2026
 
 - [x] Public GitHub repository confirmed. Created 2026-12-21 11:45:48 UTC.
