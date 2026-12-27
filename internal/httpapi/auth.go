@@ -36,7 +36,7 @@ func mountWithSupport(router *gin.Engine, pool *pgxpool.Pool, cfg config.Config,
 	if err != nil {
 		return nil, err
 	}
-	a := accounts{pool, auth.Tokens{Key: []byte(cfg.JWTSecret)}}
+	a := accounts{pool, auth.Tokens{DemoEnabled: cfg.DemoEnabled, Key: []byte(cfg.JWTSecret)}}
 	router.RemoteIPHeaders = []string{"X-Forwarded-For"}
 	if err := router.SetTrustedProxies(cfg.Limits.Proxies); err != nil {
 		return nil, err
@@ -51,7 +51,8 @@ func mountWithSupport(router *gin.Engine, pool *pgxpool.Pool, cfg config.Config,
 	assistance := supportAPI{help}
 	api.POST("/support/ask", authenticate(a.tokens), requireRole("customer", "admin"), limits.limit("support"), validate((*question).valid, assistance.ask))
 	api.GET("/admin/delays", authenticate(a.tokens), requireRole("admin"), assistance.delays)
-	api.GET("/admin/surge", authenticate(a.tokens), requireRole("admin"), surgeArea(service))
+	api.GET("/admin/surge", authenticate(a.tokens), requireRole("admin"), surgeArea(service.Surge))
+	api.GET("/admin/live-surge", authenticate(a.tokens), requireRole("admin"), surgeArea(service.RegisteredSurge))
 	if cfg.EvalEnabled {
 		api.POST("/eval/actors", limits.limit("eval"), validate((*auth.ActorRequest).Valid, a.seed))
 		api.GET("/eval/pickup", authenticate(a.tokens), requireRole("restaurant"), a.pickup)
@@ -74,6 +75,7 @@ func mountWithSupport(router *gin.Engine, pool *pgxpool.Pool, cfg config.Config,
 	group.POST("/:id/status", checkOrderID, validate((*statusInput).valid, o.transition))
 	api.POST("/payments/webhook", signedWebhook(cfg.WebhookSecret, cfg.WebhookToleranceSeconds),
 		validate((*orders.Payment).Valid, o.pay))
+	mountWorkspace(api, a, cfg, o)
 	return &Services{Dispatch: service, Tracking: gateway}, nil
 }
 

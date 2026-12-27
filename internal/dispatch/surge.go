@@ -28,14 +28,14 @@ type Pressure struct {
 const pressureSQL = `WITH center AS (SELECT ST_Point($1,$2,4326)::geography AS p),
  waiting AS (
  SELECT o.id FROM center,restaurants r JOIN orders o ON o.restaurant_id=r.id
- WHERE ST_DWithin(r.pickup,center.p,$3)
+ JOIN users u ON u.id=r.id WHERE u.dispatch_pool IS NOT DISTINCT FROM $4::uuid AND ST_DWithin(r.pickup,center.p,$3)
  AND o.status='READY' AND o.payment_status='PAID' AND o.rider_id IS NULL
  AND NOT EXISTS (SELECT FROM dispatch_offers f WHERE f.order_id=o.id AND f.status='PENDING' AND f.expires_at>statement_timestamp())
  LIMIT 5001
  ), supply AS (
  SELECT r.capacity-r.reserved_slots-r.active_deliveries AS free
  FROM center,rider_locations l JOIN riders r ON r.id=l.rider_id
- WHERE ST_DWithin(l.position,center.p,$3) AND l.last_seen_at>statement_timestamp()-interval '60 seconds'
+ JOIN users u ON u.id=r.id WHERE u.dispatch_pool IS NOT DISTINCT FROM $4::uuid AND ST_DWithin(l.position,center.p,$3) AND l.last_seen_at>statement_timestamp()-interval '60 seconds'
  AND r.capacity>r.reserved_slots+r.active_deliveries
  LIMIT 5001
  )
@@ -46,11 +46,17 @@ type queryRow interface {
 }
 
 func (s *Service) Surge(ctx context.Context, lat, lng float64) (Pressure, error) {
-	return s.pressure(ctx, s.pool, lat, lng)
+	return s.pressure(ctx, s.pool, lat, lng, nil)
 }
-func (s *Service) pressure(ctx context.Context, q queryRow, lat, lng float64) (Pressure, error) {
+
+func (s *Service) RegisteredSurge(ctx context.Context, lat, lng float64) (Pressure, error) {
+	// Matches the registered-account pool in 009_storefront.sql.
+	pool := "00000000-0000-4000-8000-000000000002"
+	return s.pressure(ctx, s.pool, lat, lng, &pool)
+}
+func (s *Service) pressure(ctx context.Context, q queryRow, lat, lng float64, workspace *string) (Pressure, error) {
 	p := Pressure{Latitude: lat, Longitude: lng, Zone: min(int(s.radius), s.surge.Zone), Radius: s.radius}
-	err := q.QueryRow(ctx, pressureSQL, lng, lat, p.Zone).Scan(&p.Waiting, &p.Riders, &p.Slots)
+	err := q.QueryRow(ctx, pressureSQL, lng, lat, p.Zone, workspace).Scan(&p.Waiting, &p.Riders, &p.Slots)
 	if err != nil {
 		return Pressure{}, err
 	}
@@ -86,7 +92,7 @@ func (s *Service) retry(ctx context.Context, tx pgx.Tx, p pickup, delay int) err
 	priority, accelerated := 0, 0
 	if s.surge.Enabled {
 		priority = 3
-		stats, err := s.pressure(ctx, tx, p.lat, p.lng)
+		stats, err := s.pressure(ctx, tx, p.lat, p.lng, p.workspace)
 		if err != nil {
 			return err
 		}

@@ -13,6 +13,8 @@ import (
 )
 
 type pickup struct {
+	workspace      *string
+	expiredTour    bool
 	id             string
 	lat, lng       float64
 	round, backoff int
@@ -27,10 +29,10 @@ func (s *Service) Dispatch(ctx context.Context, id string) error {
 		err := tx.QueryRow(ctx, `
    SELECT ST_Y(r.pickup::geometry),ST_X(r.pickup::geometry),o.dispatch_round,o.dispatch_backoff,
           coalesce(extract(epoch FROM o.dispatch_after-clock_timestamp()),0)::float8,
-          extract(epoch FROM statement_timestamp()-o.updated_at)::float8
-   FROM orders o JOIN restaurants r ON r.id=o.restaurant_id
+          extract(epoch FROM statement_timestamp()-o.updated_at)::float8,u.dispatch_pool,coalesce(o.tour_until<=statement_timestamp(),false)
+   FROM orders o JOIN restaurants r ON r.id=o.restaurant_id JOIN users u ON u.id=r.id
    WHERE o.id=$1 AND o.status='READY' AND o.payment_status='PAID' AND o.rider_id IS NULL
-   FOR UPDATE OF o`, id).Scan(&p.lat, &p.lng, &p.round, &p.backoff, &p.waitSeconds, &p.age)
+   FOR UPDATE OF o`, id).Scan(&p.lat, &p.lng, &p.round, &p.backoff, &p.waitSeconds, &p.age, &p.workspace, &p.expiredTour)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -44,6 +46,11 @@ func (s *Service) Dispatch(ctx context.Context, id string) error {
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
+		}
+		// Never start a new search for an expired tour. Its previous offer,
+		// if any, still follows the normal release path above.
+		if p.expiredTour {
+			return nil
 		}
 		if p.waitSeconds > 0 {
 			return river.JobSnooze(time.Duration(p.waitSeconds * float64(time.Second)))
@@ -63,7 +70,7 @@ func (s *Service) findRider(ctx context.Context, tx pgx.Tx, p pickup) error {
 		return err
 	}
 	candidates, err := locations.Nearest(ctx, tx, locations.Search{
-		Lat: p.lat, Lng: p.lng, RadiusMeters: s.radius, Exclude: excluded, Limit: 100,
+		Lat: p.lat, Lng: p.lng, RadiusMeters: s.radius, Workspace: p.workspace, Exclude: excluded, Limit: 100,
 	})
 	if err != nil {
 		return err

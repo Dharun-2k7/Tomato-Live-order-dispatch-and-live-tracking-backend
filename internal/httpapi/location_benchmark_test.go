@@ -141,7 +141,7 @@ func TestNearestExplain(t *testing.T) {
 	}
 	for _, radius := range []float64{5000, 100000} {
 		t.Logf("radius %.0f m", radius)
-		rows, err := pool.Query(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+string(sql), 77.5946, 12.9716, radius, nil, 10)
+		rows, err := pool.Query(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+string(sql), 77.5946, 12.9716, radius, nil, 10, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

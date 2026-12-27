@@ -8,3 +8,9 @@ cmd/simulator/
 !internal/**
 !migrations/
 !migrations/**
+!frontend/
+!frontend/**
+frontend/node_modules/
+frontend/dist/
+frontend/tests/
+frontend/.env*

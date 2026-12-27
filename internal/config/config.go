@@ -9,6 +9,8 @@ import (
 )
 
 type Config struct {
+	DemoEnabled             bool
+	MockCheckout            bool
 	Batch                   Batch
 	Surge                   Surge
 	Limits                  Limits
@@ -88,6 +90,20 @@ func Load() (Config, error) {
 	c.JWTSecret = strings.TrimSpace(os.Getenv("JWT_SECRET"))
 	if len(c.JWTSecret) < 32 {
 		return Config{}, errors.New("JWT_SECRET must contain at least 32 bytes")
+	}
+	switch os.Getenv("MOCK_CHECKOUT_ENABLED") {
+	case "true":
+		c.MockCheckout = true
+	case "", "false":
+	default:
+		return Config{}, errors.New("MOCK_CHECKOUT_ENABLED must be true or false")
+	}
+	switch os.Getenv("DEMO_ENABLED") {
+	case "true":
+		c.DemoEnabled = true
+	case "", "false":
+	default:
+		return Config{}, errors.New("DEMO_ENABLED must be true or false")
 	}
 	switch os.Getenv("EVAL_ENABLED") {
 	case "true":

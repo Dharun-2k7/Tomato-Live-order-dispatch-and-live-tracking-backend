@@ -16,6 +16,15 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check UI
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build
       - name: Check Go
         run: |
           test -z "$(gofmt -l cmd internal migrations)"
@@ -37,7 +46,7 @@ jobs:
           wait_ready
           docker compose restart api
           wait_ready
-          test "$(docker compose exec -T db psql -U tomato -Atc 'SELECT count(*) FROM schema_migrations')" = 7
+          test "$(docker compose exec -T db psql -U tomato -Atc 'SELECT count(*) FROM schema_migrations')" = 9
           test "$(docker compose exec -T db psql -U tomato -Atc 'SELECT count(*) FROM river_migration')" -gt 0
       - if: failure()
         run: docker compose logs

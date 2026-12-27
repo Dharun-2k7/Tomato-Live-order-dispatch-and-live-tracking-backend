@@ -104,6 +104,20 @@
 - [x] [Local demonstration and interview guide](docs/phase-09.md)
 - [x] Local Docker build, PostGIS tests, Linux race detector, OpenAPI lint and seven migrations verified
 - [x] All 300 orders delivered, 111 routes closed, six database audits passed. Tracking p95 increased to 17.40 ms.
+
+## Phase 9.5 · 3D storefront and delivery integration
+- [x] Serve the React storefront and role dashboards through Gin with Swagger, JSON errors and SSE intact.
+- [x] Keep ordinary registration, restaurant-owned menus and device location sharing separate from the bounded [private tour](docs/phase-09-5.md#private-live-demo).
+- [x] Render original WebGL burger layers, pizza, fries, drink and branded scooter. Verify reverse scroll, native skip, reduced motion and no-WebGL fallback.
+- [x] Add restaurant discovery, diet, time and price filters, favourites, recent kitchens, detailed menus, dish customisation and a separate bag and checkout.
+- [x] Publish twelve labelled sample restaurants through local APIs. Confirm repeated setup preserves their IDs.
+- [x] Complete two visual passes in Edge at seven target widths. Document [performance](docs/phase-09-5.md#visual-refinement-and-performance) and [assets](ASSETS.md).
+- [x] Apply migration 009, validate server-side prices and separate registered users from evaluator dispatch.
+- [x] Keep cart contents, delivery pin, address and checkout retry key through reload.
+- [x] Restore public menu checkout for older customer logins and verify payment, dispatch and order history use the restaurant's pool.
+- [x] [Recover interrupted checkout](docs/phase-09-5.md#checkout-recovery), retain the bag across closure, review price changes and require explicit removal of missing dishes. Verified a single delivery across request and response loss.
+- [x] Verify checkout, kitchen actions, asynchronous dispatch, rider delivery, tracking, support, cancellation, history and admin access with separate accounts.
+- [x] Capture [desktop and mobile screenshots](docs/phase-09-5.md#screen-gallery) and document [local verification and remaining checks](docs/phase-09-5.md#storefront-redesign-checks).
 - [ ] Obtain approval before Phase 10
 
 ## Upcoming phases

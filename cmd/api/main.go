@@ -38,6 +38,7 @@ func run() error {
 
 	gin.SetMode(gin.ReleaseMode)
 	router := httpapi.Router(db.Ready)
+	httpapi.Frontend(router, "frontend/dist")
 	services, err := httpapi.Mount(router, db.Pool(), cfg)
 	if err != nil {
 		return err

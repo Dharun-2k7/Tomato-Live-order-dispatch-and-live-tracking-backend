@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Tomato Live
-  version: 0.9.0
+  version: 0.9.5
   description: Send JSON with Content-Type application/json. All responses include X-Request-ID. Log in, then paste the token alone into Authorize.
 servers:
   - url: /
@@ -40,6 +40,225 @@ paths:
                   postgis: {type: string, enum: [enabled]}
               example: {status: ready, database: connected, postgis: enabled}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /api/features:
+    get:
+      operationId: features
+      summary: Read checkout and fixture flags
+      responses:
+        '200':
+          description: Public UI feature flags
+          content:
+            application/json:
+              schema: {type: object, properties: {demo: {type: boolean}, mock_checkout: {type: boolean}}}
+  /api/catalog:
+    get:
+      operationId: publicCatalog
+      summary: Browse up to 60 registered restaurants currently accepting orders
+      responses:
+        '200':
+          description: Public menus and pickup locations
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Storefront'}}
+  /api/restaurant/menu:
+    get:
+      operationId: ownerMenu
+      summary: Read your restaurant settings including a closed menu
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Unconfigured restaurants have null name, address and menu. Evaluation actors have no storefront.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Storefront'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      operationId: publishMenu
+      summary: Replace your menu and set availability
+      description: Opening for orders makes the menu, address and registered pickup point public.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Menu'}
+      responses:
+        '200':
+          description: Stored menu
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Menu'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /api/orders/{id}/checkout:
+    post:
+      operationId: checkout
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      summary: Confirm a no-charge payment for your own catalog order
+      description: Enabled by MOCK_CHECKOUT_ENABLED. The server signs the stored order amount and verifies it with the webhook handler.
+      responses:
+        '200':
+          description: Payment confirmed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Disabled'}
+        '409': {$ref: '#/components/responses/PaymentConflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /api/demo/sessions:
+    post:
+      operationId: startTour
+      summary: Create one isolated synthetic tour with three 15-minute role tokens
+      responses:
+        '201':
+          description: Use a separate bearer token per role. One order per tour.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  customer: {$ref: '#/components/schemas/Actor'}
+                  restaurant: {$ref: '#/components/schemas/Actor'}
+                  rider: {$ref: '#/components/schemas/Actor'}
+        '404': {$ref: '#/components/responses/Disabled'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {description: Tour allowance exhausted}
+  /api/demo/register:
+    post:
+      operationId: registerPractice
+      summary: Register a shared practice account with demo mode enabled
+      requestBody:
+        $ref: '#/paths/~1api~1auth~1register/post/requestBody'
+      responses:
+        '201':
+          description: Registered in the practice pool
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '404': {$ref: '#/components/responses/Disabled'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /api/demo/orders/{id}/pay:
+    post:
+      operationId: payPracticeOrder
+      summary: Simulate provider success for your private or shared practice order
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Verified mock payment using stored total
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Disabled'}
+        '409': {$ref: '#/components/responses/PaymentConflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /api/workspace:
+    get:
+      operationId: workspace
+      summary: Identify the caller's account pool
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Practice includes private tours
+          content:
+            application/json:
+              schema: {type: object, properties: {practice: {type: boolean}, tour: {type: boolean}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/restaurants:
+    get:
+      operationId: browseShops
+      summary: Browse up to 60 pickup points available to this customer
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Restaurant IDs and pickup coordinates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: {type: string, format: uuid}
+                    lat: {type: number}
+                    lng: {type: number}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/riders/{id}/activity:
+    get:
+      operationId: riderActivity
+      summary: Own position, capacity, server time and current offer deadlines
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Compare expires_at with now for each offer
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  capacity: {type: integer}
+                  active: {type: integer}
+                  reserved: {type: integer}
+                  online: {type: boolean}
+                  position: {type: object, nullable: true}
+                  seen: {type: string, format: date-time, nullable: true}
+                  now: {type: string, format: date-time}
+                  offers:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        offer_id: {type: string, format: uuid}
+                        order_id: {type: string, format: uuid}
+                        pickup: {$ref: '#/components/schemas/Point'}
+                        expires_at: {type: string, format: date-time}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/admin/overview:
+    get:
+      operationId: overview
+      summary: All-source operational totals, online fleet, trend and activity
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Includes synthetic records. Mean times in seconds. Up to 100 points, 12 hourly counts and eight events.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: {type: integer}
+                  active: {type: integer}
+                  delivered: {type: integer}
+                  cancelled: {type: integer}
+                  pending: {type: integer}
+                  assignments: {type: integer}
+                  expired: {type: integer}
+                  routes: {type: integer}
+                  open_routes: {type: integer}
+                  rejected: {type: integer}
+                  online: {type: integer}
+                  capacity: {type: integer}
+                  free: {type: integer}
+                  dispatch: {type: number, nullable: true}
+                  delivery: {type: number, nullable: true}
+                  points: {type: array, items: {$ref: '#/components/schemas/Point'}}
+                  distribution: {type: object, additionalProperties: {type: integer}}
+                  trend: {type: array, items: {type: object}}
+                  events: {type: array, items: {type: object}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
   /api/auth/register:
     post:
       operationId: register
@@ -230,6 +449,17 @@ paths:
               example: {error: {code: RIDER_NOT_FOUND, message: Rider profile not found., request_id: example-id}}
         '422': {$ref: '#/components/responses/Invalid'}
         '500': {$ref: '#/components/responses/Internal'}
+  /api/admin/live-surge:
+    get:
+      operationId: registeredSurge
+      summary: Admin demand and supply for registered accounts
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: lat, in: query, schema: {type: number, minimum: -90, maximum: 90}}
+        - {name: lng, in: query, schema: {type: number, minimum: -180, maximum: 180}}
+      responses:
+        '200': {$ref: '#/paths/~1api~1admin~1surge/get/responses/200'}
+        '403': {$ref: '#/components/responses/Forbidden'}
   /api/admin/surge:
     get:
       operationId: getSurge
@@ -349,7 +579,7 @@ paths:
     post:
       operationId: createOrder
       summary: Place a customer order
-      description: Supply a customer JWT. Pricing is mocked using the submitted total in minor units. Repeating the same key and validated data returns the original 201 snapshot.
+      description: Supply a customer JWT. Published menus require delivery_address and items with distinct names. The server validates the total in paise against the current menu. Evaluation orders keep the submitted total contract. Repeating the same key and validated data returns the original 201 snapshot.
       security: [{bearerAuth: []}]
       parameters:
         - name: Idempotency-Key
@@ -369,6 +599,8 @@ paths:
               properties:
                 restaurant_id: {type: string, format: uuid}
                 total: {$ref: '#/components/schemas/Money'}
+                items: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/LineItem'}}
+                delivery_address: {type: string, maxLength: 240}
                 delivery_location: {$ref: '#/components/schemas/Point'}
             example:
               restaurant_id: 9df5abf4-4b3e-43cf-981a-3574f35ab965
@@ -389,6 +621,40 @@ paths:
         '409': {$ref: '#/components/responses/KeyConflict'}
         '422': {$ref: '#/components/responses/Invalid'}
         '500': {$ref: '#/components/responses/Internal'}
+    get:
+      operationId: listVisibleOrders
+      summary: List the caller's orders, newest first. Administrators can see all sources.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 100000}}
+        - {name: status, in: query, description: Exact status or ACTIVE, schema: {type: string}}
+        - {name: q, in: query, description: Order ID substring, schema: {type: string, maxLength: 36}}
+      responses:
+        '200':
+          description: Up to 20 orders plus one lookahead row for the next page
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: {type: string, format: uuid}
+                    status: {$ref: '#/components/schemas/Status'}
+                    payment_status: {type: string}
+                    total: {$ref: '#/components/schemas/Money'}
+                    items: {type: array, items: {$ref: '#/components/schemas/LineItem'}}
+                    restaurant_name: {type: string, nullable: true}
+                    pickup_address: {type: string, nullable: true}
+                    delivery_address: {type: string, nullable: true, description: Visible to the buyer and the currently assigned rider during delivery}
+                    source: {type: string}
+                    restaurant_id: {type: string, format: uuid}
+                    rider_id: {type: string, format: uuid, nullable: true}
+                    created_at: {type: string, format: date-time}
+                    pickup: {$ref: '#/components/schemas/Point'}
+                    destination: {$ref: '#/components/schemas/Point'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
   /api/orders/{id}:
     get:
       operationId: getOrder
@@ -682,6 +948,44 @@ components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
   schemas:
+    Menu:
+      type: object
+      required: [name, address, menu, accepting]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 80}
+        address: {type: string, minLength: 1, maxLength: 240}
+        accepting: {type: boolean}
+        menu:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            required: [name, category, cuisine, img, price]
+            properties:
+              name: {type: string, maxLength: 80}
+              category: {type: string, maxLength: 40}
+              cuisine: {type: string, maxLength: 40}
+              price: {type: integer, minimum: 1, maximum: 10000000, description: Price in paise}
+              description: {type: string, maxLength: 200}
+              veg: {type: boolean, description: Restaurant-supplied vegetarian indicator}
+              img: {type: string, enum: [biryani, burger, pizza, dosa, momos, pasta, coffee, salad, dessert, bowl, sushi, idli, parotta, chinese, north, south, juice, icecream, fries, shawarma]}
+    Storefront:
+      allOf:
+        - {$ref: '#/components/schemas/Menu'}
+        - type: object
+          properties:
+            id: {type: string, format: uuid}
+            lat: {type: number, minimum: -90, maximum: 90}
+            lng: {type: number, minimum: -180, maximum: 180}
+            popular: {type: object, nullable: true, additionalProperties: {type: integer}, description: Quantities of current dishes in up to 100 recent delivered orders}
+    LineItem:
+      type: object
+      required: [name, quantity]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 80, description: Dish name up to 80 UTF-8 bytes}
+        quantity: {type: integer, minimum: 1, maximum: 99}
+        note: {type: string, maxLength: 120, description: Optional preparation request for this dish}
     Classification:
       type: string
       description: ON_TIME means no current review signal. UNKNOWN means insufficient evidence. Delivered and cancelled are terminal outcomes.

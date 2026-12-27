@@ -1,5 +1,21 @@
 # Tomato Live
 
+[Phase 9.5](docs/phase-09-5.md) combines a real-time delivery backend and a React storefront in one Docker image. [See the campaign](docs/phase-09-5.md#screen-gallery), [run it locally](docs/phase-09-5.md#local-setup), [review the 3D assets](ASSETS.md) or [prepare for interviews](docs/phase-09-5.md#interview-practice).
+
+![Tomato Live WebGL burger opening](docs/screenshots/burger-desktop.jpg)
+
+If a restaurant closes during checkout, your bag stays in the current tab. If confirmation is interrupted, use **Retry same order** to resend the original request safely. See [checkout recovery and the browser test](docs/phase-09-5.md#checkout-recovery).
+
+Select **Explore restaurants** to go directly to the [restaurant list](http://localhost:8080/restaurants). The opening scene uses original Three.js geometry with scroll-controlled layers, pizza and scooter. Small screens, reduced motion and unavailable WebGL use a locally rendered poster. Search, menus, checkout and order tracking run independently of WebGL.
+
+Open [Tomato Live](http://localhost:8080/) after the Windows setup. A new database has no listed restaurants. Select **List your restaurant** in the footer, pin the kitchen, then open **Manage menu**. Enter a name and pickup address, add dishes and prices, check **Open for orders** and select **Publish menu**. The public catalog shows open kitchens only. Closing a menu stops new orders and preserves the order queue.
+
+Customers and riders use separate registered accounts. Riders select **Share GPS** and stay within the dispatch radius. Customers choose a dish, fill the address, confirm the pin and complete checkout. The kitchen accepts a paid order and marks it ready. River issues a timed offer. Once the rider accepts, the customer can follow pickup and delivery. See the [three-account walkthrough](docs/phase-09-5.md#browse-the-storefront).
+
+Local Compose defaults to `MOCK_CHECKOUT_ENABLED=true` for signed, no-charge checkout. The Render blueprint and standalone server default to false. With it disabled a provider must send the signed webhook. Never use this test checkout to collect money. For a private simulated delivery, set `DEMO_ENABLED=true` locally, recreate the API and open [/demo](http://localhost:8080/demo). Choose a dish and press **Try Live Demo**. The three temporary actors execute a separate order through the signed mock payment, River and live tracking. Registered accounts and evaluation actors remain separate. No Gemini key is required.
+
+An optional [local catalog command](docs/phase-09-5.md#optional-sample-restaurants) creates 12 clearly labelled sample kitchens with eight dishes each using normal restaurant registration and publication. These shops require a signed-in restaurant operator to accept orders. The private tour runs its own kitchen automatically. Never run the sample catalog against a shared or public database.
+
 [Phase 9](docs/phase-09.md) adds per-user and per-IP rate limits, demand-aware retries and two-order routes. All three switches default to true. Set RATE_LIMIT_ENABLED, SURGE_ENABLED or BATCHING_ENABLED to false independently and recreate the API to disable a policy. Apply migrations 006 and 007 even when disabled. The rider can read their active plan at GET /api/riders/{id}/route. Admins can inspect GET /api/admin/surge?lat=12.9716&lng=77.5946. The [local walkthrough](docs/phase-09.md#local-walkthrough) covers reproducible demos, database checks and comparison with Phase 8. Deployment is pending.
 
 [Phase 8](docs/phase-08.md) adds a standalone HTTP/SSE simulator, competition contract checks and a separate read-only database audit. The local evaluation created 300 orders across 120 seconds with 100 moving riders. It delivered 254 in that window and 46 during drain. See the [measurements and limitations](docs/phase-08.md#local-results--december-25-2026).
@@ -44,6 +60,9 @@ The API listens on all container interfaces. Compose publishes only to localhost
 | GET /ready during initialization or outage | 503 with error.code DEPENDENCY_UNAVAILABLE and a request ID |
 | POST /api/auth/register | 201 with id, role and email. Duplicate email returns 409 |
 | POST /api/auth/login | 200 with token and user, invalid credentials return 401 |
+| GET /api/catalog | Up to 60 open restaurants with descriptions, diet flags, pickup points and recent delivered quantities |
+| GET and POST /api/restaurant/menu | Restaurant owner reads or replaces their menu and opens or closes for orders |
+| POST /api/orders/:id/checkout | Customer confirms their own server-priced order when the signed test provider is enabled |
 | GET /api/auth/me | 200 with the current identity, requires Authorization Bearer |
 | POST /api/eval/actors | 200 when explicitly enabled, otherwise 404 |
 | POST /api/riders/:id/location | Rider's own JWT and JSON lat/lng. 200 with rider_id, updated and updated_at |
@@ -70,7 +89,7 @@ The [Phase 4 guide](docs/phase-04.md) includes PowerShell and Postman instructio
 
 ### Order and payment demo
 
-Use the [PowerShell and Postman walkthrough](docs/phase-03.md#powershell-lab) for the exact requests. The test client supplies the total because this competition mock has no menu or pricing service. A real checkout must calculate its own trusted price. All money is in integer minor units, so 45000 paise is ₹450.
+Use the [PowerShell and Postman walkthrough](docs/phase-03.md#powershell-lab) for the exact requests. The evaluation client supplies the total for restaurants without a menu. For published menus, Go recalculates the expected total from the restaurant's stored prices and rejects any mismatch. All money is in integer minor units, so 45000 paise is ₹450.
 
 1. Create one restaurant and one customer via evaluation or registration. Place an order with a new key. Repeat the request to receive the same order.
 2. Before payment, restaurant acceptance returns 409. Generate a signed mock event locally with `go run ./cmd/mockpayment -order <uuid> -amount 45000`. Set PAYMENT_WEBHOOK_SECRET in the terminal first. Send the exact body with its X-Signature header.
@@ -145,7 +164,7 @@ docker compose restart api
 docker compose exec db psql -U tomato -c "TABLE schema_migrations"
 ```
 
-Expect 200 then 503 during the outage. Retry readiness after PostgreSQL starts. Expect 200 again and seven application migrations after restarting the API. River records its own versions in river_migration. Use `docker compose down` to stop without deleting the database volume.
+Expect 200 then 503 during the outage. Retry readiness after PostgreSQL starts. Expect 200 again and nine application migrations after restarting the API. River records its own versions in river_migration. Use `docker compose down` to stop without deleting the database volume.
 
 TEST_DATABASE_URL enables integration tests in a disposable schema. Use the local Compose database only. Without this variable, the integration test skips. See the [Phase 2 guide](docs/phase-02.md) for the trusted local admin command and Linux race checks.
 
@@ -170,7 +189,7 @@ Press Ctrl+C for graceful shutdown.
 2. Review [Render limits](https://render.com/docs/free) and [Neon limits](https://neon.com/docs/introduction/plans) in the dashboards. Use a free workspace without paid billing or overages. Stop if either provider requires a purchase. Never add a keep-alive job.
 3. In Neon create one **Free** PostgreSQL 17 project. Pick a region close to an available Render Free region. Leave scale-to-zero enabled. Select the default database and owner in Connect. Turn connection pooling off and copy the direct connection URI with TLS enabled. Keep the entire URI private. The hostname should have no `-pooler` suffix.
 4. In Render choose **New → Blueprint**. Authorize access to the GitHub repository, select main and render.yaml. Review the preview for exactly one Docker web service on **Free**. Adjust the service name if unavailable. If changing the region, set it in the Blueprint before creation. Do not add a worker, disk or hosted database.
-5. Set DATABASE_URL to the Neon URI and PAYMENT_WEBHOOK_SECRET to the exact evaluation secret supplied in the competition brief in Render's secret inputs. This shared test value is unsuitable for real payments. The Blueprint sets EVAL_ENABLED=true. This exposes a public, unauthenticated data creation endpoint. Disable it outside evaluation. Render generates JWT_SECRET through the Blueprint. Existing services need a stable random secret of at least 32 bytes. Leave PORT to Render. GEMINI_API_KEY is optional and omitted from the Blueprint. See [support setup](#ask-about-an-order).
+5. The Docker image serves the frontend and Go API together. Keep DEMO_ENABLED and MOCK_CHECKOUT_ENABLED false for a normal public service. The evaluation webhook still works with both off. Set DATABASE_URL to the Neon URI and PAYMENT_WEBHOOK_SECRET to the exact evaluation secret supplied in the competition brief in Render's secret inputs. This shared test value is unsuitable for real payments. The Blueprint sets EVAL_ENABLED=true. This exposes a public, unauthenticated data creation endpoint. Disable it outside evaluation. Render generates JWT_SECRET through the Blueprint. Existing services need a stable random secret of at least 32 bytes. Leave PORT to Render. GEMINI_API_KEY is optional and omitted from the Blueprint. See [support setup](#ask-about-an-order).
 6. Apply the Blueprint. Check build logs and runtime logs for the listening port and migration completion. The binary applies embedded SQL on startup. In Neon's SQL editor verify `SELECT postgis_version(), version FROM schema_migrations;`. If extension creation fails, check that the selected owner can [enable PostGIS](https://neon.com/docs/extensions/postgis).
 7. Copy the actual HTTPS URL shown by Render. Test both paths below. Allow for a cold start and repeat readiness if the database is still waking up. A green service health check alone does not verify Neon.
 8. Verify the linked branch is main and auto-deploy is set to **After CI Checks Pass**. For the next approved change, compare the GitHub commit SHA with Render's deployed commit and repeat both requests. Keep subsequent migration files backward compatible.

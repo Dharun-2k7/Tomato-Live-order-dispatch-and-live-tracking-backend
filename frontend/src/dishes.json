@@ -1,0 +1,182 @@
+[
+  {
+    "name": "Chicken dum biryani",
+    "price": 32900,
+    "img": "biryani",
+    "category": "Biryani",
+    "cuisine": "Hyderabadi",
+    "veg": false,
+    "description": "Spiced basmati, tender chicken, fried onions and fresh herbs."
+  },
+  {
+    "name": "Margherita pizza",
+    "price": 34900,
+    "img": "pizza",
+    "category": "Pizza",
+    "cuisine": "Italian",
+    "veg": true,
+    "description": "Thin crust with tomato, mozzarella and fresh basil."
+  },
+  {
+    "name": "Classic burger",
+    "price": 29900,
+    "img": "burger",
+    "category": "Burgers",
+    "cuisine": "Grill",
+    "veg": false,
+    "description": "Grilled chicken patty, lettuce and cheddar on a toasted bun."
+  },
+  {
+    "name": "Masala dosa",
+    "price": 13900,
+    "img": "dosa",
+    "category": "Dosa",
+    "cuisine": "South Indian",
+    "veg": true,
+    "description": "Crisp rice crêpe with potato masala and chutney."
+  },
+  {
+    "name": "Steamed momos",
+    "price": 17900,
+    "img": "momos",
+    "category": "Momos",
+    "cuisine": "Tibetan",
+    "veg": true,
+    "description": "Soft dumplings filled with cabbage, ginger and spring onion."
+  },
+  {
+    "name": "Wok rice bowl",
+    "price": 26900,
+    "img": "bowl",
+    "category": "Fried rice",
+    "cuisine": "Asian",
+    "veg": true,
+    "description": "Wok-tossed rice with garlic, vegetables and soy."
+  },
+  {
+    "name": "Garden pesto pasta",
+    "price": 27900,
+    "img": "pasta",
+    "category": "Pasta",
+    "cuisine": "Italian",
+    "veg": true,
+    "description": "Pasta in basil pesto with tomato and olive oil."
+  },
+  {
+    "name": "Sweet selection",
+    "price": 16900,
+    "img": "dessert",
+    "category": "Desserts",
+    "cuisine": "Bakery",
+    "veg": true,
+    "description": "A selection of chocolate treats for sharing."
+  },
+  {
+    "name": "House coffee",
+    "price": 14900,
+    "img": "coffee",
+    "category": "Coffee",
+    "cuisine": "Café",
+    "veg": true,
+    "description": "Freshly brewed coffee with steamed milk."
+  },
+  {
+    "name": "Harvest salad",
+    "price": 23900,
+    "img": "salad",
+    "category": "Salads",
+    "cuisine": "Fresh",
+    "veg": true,
+    "description": "Greens, sliced vegetables and a citrus dressing."
+  },
+  {
+    "name": "Sushi selection",
+    "price": 49000,
+    "img": "sushi",
+    "category": "Sushi",
+    "cuisine": "Japanese",
+    "veg": false,
+    "description": "An assortment of hand-rolled sushi with fish and rice."
+  },
+  {
+    "name": "Idli & sambar",
+    "price": 10900,
+    "img": "idli",
+    "category": "Idli",
+    "cuisine": "South Indian",
+    "veg": true,
+    "description": "Soft rice cakes with sambar and two chutneys."
+  },
+  {
+    "name": "Malabar parotta",
+    "price": 9900,
+    "img": "parotta",
+    "category": "Parotta",
+    "cuisine": "Kerala",
+    "veg": true,
+    "description": "Layered flatbreads, griddled until golden."
+  },
+  {
+    "name": "Hakka noodles",
+    "price": 19900,
+    "img": "chinese",
+    "category": "Chinese",
+    "cuisine": "Indo-Chinese",
+    "veg": true,
+    "description": "Stir-fried noodles with crisp peppers and spring onions."
+  },
+  {
+    "name": "Paneer & naan",
+    "price": 27900,
+    "img": "north",
+    "category": "North Indian",
+    "cuisine": "North Indian",
+    "veg": true,
+    "description": "Paneer in tomato gravy with butter naan."
+  },
+  {
+    "name": "Chicken shawarma",
+    "price": 17900,
+    "img": "shawarma",
+    "category": "Shawarma",
+    "cuisine": "Lebanese",
+    "veg": false,
+    "description": "Roasted chicken, pickled vegetables and garlic sauce."
+  },
+  {
+    "name": "Berry sundae",
+    "price": 15900,
+    "img": "icecream",
+    "category": "Ice cream",
+    "cuisine": "Desserts",
+    "veg": true,
+    "description": "Strawberry and vanilla scoops in a waffle cup."
+  },
+  {
+    "name": "Mango cooler",
+    "price": 11900,
+    "img": "juice",
+    "category": "Beverages",
+    "cuisine": "Juices",
+    "veg": true,
+    "description": "Chilled mango juice with mint."
+  },
+  {
+    "name": "Banana leaf thali",
+    "price": 23900,
+    "img": "south",
+    "category": "South Indian",
+    "cuisine": "South Indian",
+    "veg": true,
+    "description": "Rice, seasonal sabzi, sambar, rasam and curd."
+  },
+  {
+    "name": "Classic fries",
+    "price": 12900,
+    "img": "fries",
+    "category": "Fries",
+    "cuisine": "Grill",
+    "veg": true,
+    "description": "Golden potato fries tossed with sea salt."
+  }
+]

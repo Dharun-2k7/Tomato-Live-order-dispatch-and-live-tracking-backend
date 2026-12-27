@@ -1,6 +1,6 @@
 # Tomato Live architecture
 
-## Running through Phase 8
+## Running through Phase 9.5
 
 ```mermaid
 flowchart LR
@@ -61,7 +61,7 @@ Evaluation is opt-in, unauthenticated and limited to 1,000 of each role per call
 
 ## Order and payment consistency
 
-An order and its payment progress independently. Mock prices come from the customer in positive integer minor units. In a real system the server would calculate the trusted total. Payment must equal the stored total exactly. PostgreSQL bigint and Go int64 keep money integral. Coordinates use PostGIS geography, with longitude first in ST_Point.
+An order and its payment progress independently. The server recomputes orders against published menus. Evaluator and legacy API orders without a menu keep the original submitted total contract. Payment must equal the stored total exactly. PostgreSQL bigint and Go int64 keep money integral. Coordinates use PostGIS geography, with longitude first in ST_Point.
 
 ```mermaid
 stateDiagram-v2
@@ -164,3 +164,41 @@ The [implementation guide](docs/phase-09.md) covers configuration, queries and l
 River uses local PostGIS demand and remaining rider slots after unsuccessful nearest-rider searches. Pressure and waiting age influence durable retry timing and priority. The existing rider row still controls capacity. A score cannot reserve a slot.
 
 Acceptance, assignment and optional plan creation commit together. Order → offer when applicable → rider → location when needed → route is the lock order. Partner state is read under rider serialization. Migration 006 adds demand indexing and retry counts. Migration 007 ties one open route to a rider and two assignments, storing ordered stops and their outcomes. Disabling creation does not disable stop maintenance. Stop updates notify both order channels on commit. SSE and support use the pending route prefix through the authorized order's drop. The ordered list is rider-only. A slow or sleeping process delays retries, while restart recovery reads persisted state.
+
+## Phase 9.5 · Registered customers, kitchens and delivery partners
+
+The [UI guide](docs/phase-09-5.md) describes the modules and local tests. The Node stage runs npm ci, type checks and builds the frontend. The Go stage compiles the API. The scratch image contains the API, CA roots and frontend/dist. Gin serves the SPA on explicit page paths. /api, /docs, /ready and /health keep their original handlers. The browser sends same-origin bearer requests. No separate runtime, CORS proxy or additional paid service is required.
+
+A signed-in user can read orders through a role-specific SQL predicate. The rider activity projection adds the database clock, current offer deadlines, capacity and last heartbeat. The mandatory offer list stays unchanged. The admin projection reads fleet totals, counts and averages from PostgreSQL. Its all-time aggregates may scan substantial history. Results include synthetic records and the ledger identifies their source. The operations dashboard reads /api/admin/live-surge for registered riders. The existing /api/admin/surge endpoint retains the evaluation pool.
+
+Migration 009 adds a public name, address, open flag and menu to each restaurant. A menu contains up to 20 dishes. Its JSONB representation keeps publication atomic. Only the restaurant owner can update it. The public catalog returns at most 60 open restaurants with registered logins and no legacy workspace. The storefront sorts these kitchens by distance to the selected pin. On an empty database the owner must publish before customers can order.
+
+Order creation claims the idempotency key before looking up prices. Replays return the original result even after a menu change. On a fresh request, a shared PostgreSQL row lock prevents a price edit from racing checkout. The API validates the exact item names, positive quantities, address and integer total against current prices. The order stores the restaurant name, pickup address and delivery address. Text delivery instructions in the list response are visible only to the buyer and the assigned rider during delivery. Existing order coordinates remain available to authorized participants.
+
+The restaurant determines an order's dispatch pool, surge demand, history label and checkout path. PostgreSQL derives that pool from the restaurant account and its optional workspace. The older storefront created password logins in a shared practice workspace. These customers can order from a registered restaurant with a published menu while retaining access to their practice orders. A public order always goes to the registered fleet. Evaluator and private tour accounts remain confined to their own pools. When DEMO_ENABLED is true, /demo can create a separate private customer, restaurant and rider. Simulated pings are confined to that delivery. The registered rider dashboard reads browser geolocation.
+
+The competition payment provider is a mock. Local Compose enables a customer checkout button that signs the authenticated customer's stored order ID and total inside Go. The existing signed webhook middleware, amount checks and payment transaction still run. Storefront checkout rejects evaluator, practice and tour orders. The demo payment endpoint rejects public orders, including those placed by older customers. Standalone and Render configuration leave storefront checkout off unless explicitly enabled. There is no money transfer or automatic refund.
+
+### Checkout recovery
+
+The browser treats a rejected order differently from a lost response. A menu change or missing restaurant triggers a fresh catalog read. The customer reviews new prices and explicitly removes unavailable dishes. A kitchen going offline leaves the bag in the same browser tab.
+
+Before sending an order, `frontend/src/checkout.ts` saves the body and idempotency key together in session storage for the signed-in customer. If the response is lost, **Retry same order** resends the saved request only when the customer chooses it. Rebuilding the body from a newer menu could change the total or item order and break idempotency. The server first looks up the key for this customer and endpoint. A matching committed request returns its original receipt even if the kitchen has since closed. A new request still has to pass menu validation. Success clears the bag and saved attempt. Logout clears this private data as well.
+
+### Rendering and routing
+
+React Router covers /, /restaurants, /restaurant/:id, /cart, /checkout, /orders, /track/:id, /login, /register, /profile, /customer, /customer/orders/:id, /restaurant, /restaurant-dashboard, /rider, /admin and /demo. Gin serves the static shell for these explicit paths. Other API paths retain JSON errors. The protected routes check the session for presentation and Go independently enforces identity and ownership.
+
+The landing story starts with a local poster. On capable displays the browser imports React Three Fiber, Drei, GSAP and the Three.js meshes in a separate chunk. ScrollTrigger maps native scroll to a progress value. React owns the text, while useFrame applies camera and mesh transforms. A single canvas stays inside the story and stops rendering off screen. Other routes do not require it. Leaflet maps and Recharts are separate lazy imports. Motion handles ordinary UI transitions. See the [scene guide](docs/phase-09-5.md#the-3d-story).
+
+### Menu and delivery data
+
+Menu JSONB now also stores an optional vegetarian flag and dish description. Only a menu with every item explicitly marked vegetarian enters the pure vegetarian filter. The catalog aggregates quantities by current dish name over at most 100 recent delivered orders per listed shop. This bounded query uses the restaurant and status index but may still sort a busy restaurant's history. Sort order and estimated discovery times are client calculations. Discovery assumes 15 minutes plus four minutes per straight-line kilometre. Live ETA comes exclusively from authenticated order snapshots.
+
+A kitchen request belongs to the existing item JSON and idempotency hash. Delivery instructions are joined with the private address before submission. The restaurant sees preparation requests. The buyer and current assigned rider receive the delivery address and instructions through the scoped order list. The price check holds a shared restaurant lock until commit. There is no extra fee, tax or coupon engine.
+
+### Separating the two local workflows
+
+The catalog script only contacts localhost or 127.0.0.1 with redirects disabled and requires mock checkout. It registers deterministic local restaurant emails and uses a random ignored password file. It refuses to overwrite a renamed restaurant. Sample restaurants have ordinary login accounts in the local registered fleet. They are marked Sample on screen and counted in the local operations dashboard. Review operations only with that context. They are never created on app start.
+
+Each /demo session is a different workspace containing three synthetic actors. No admin token is issued. The server limits creation per IP and process and checks the 500-session lifetime ceiling under an advisory transaction lock. Private tokens last 15 minutes. A unique index permits one order per private session. The order deadline bounds dispatch retries, and expired reservations still release capacity. The browser holds private tokens only in memory and uses ordinary authenticated requests, including the rider inbox, offer acceptance and SSE. Leaving stops future automated actions. Committed rows remain in PostgreSQL. The original evaluator payloads and payment signing contract are unchanged.

@@ -8,6 +8,10 @@ services:
     healthCheckPath: /health
     dockerfilePath: ./Dockerfile
     envVars:
+      - key: MOCK_CHECKOUT_ENABLED
+        value: "false"
+      - key: DEMO_ENABLED
+        value: "false"
       - key: APP_ENV
         value: production
       - key: DATABASE_URL
@@ -34,6 +38,36 @@ services:
       # Configure TRUSTED_PROXY_CIDRS only after verifying the ingress peers.
       - key: RATE_LIMIT_ENABLED
         value: "true"
+      # Anonymous calls share the Render proxy address. Give the evaluation hooks and
+      # per-user buckets headroom; burst limits still apply and remain demonstrable.
+      - key: RATE_LOGIN_RPM
+        value: "300"
+      - key: RATE_LOGIN_BURST
+        value: "200"
+      - key: RATE_REGISTER_RPM
+        value: "300"
+      - key: RATE_REGISTER_BURST
+        value: "200"
+      - key: RATE_EVAL_RPM
+        value: "600"
+      - key: RATE_EVAL_BURST
+        value: "500"
+      - key: RATE_ORDERS_RPM
+        value: "600"
+      - key: RATE_ORDERS_BURST
+        value: "300"
+      - key: RATE_LOCATION_RPM
+        value: "240"
+      - key: RATE_LOCATION_BURST
+        value: "60"
+      - key: RATE_POLL_RPM
+        value: "600"
+      - key: RATE_POLL_BURST
+        value: "120"
+      - key: RATE_SUPPORT_RPM
+        value: "120"
+      - key: RATE_SUPPORT_BURST
+        value: "30"
       - key: SURGE_ENABLED
         value: "true"
       - key: BATCHING_ENABLED

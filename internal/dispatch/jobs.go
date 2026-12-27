@@ -120,6 +120,7 @@ func (s *Service) Reconcile(ctx context.Context) error {
  SELECT o.id FROM orders o
  LEFT JOIN dispatch_offers f ON f.order_id=o.id AND f.status='PENDING'
  WHERE o.status='READY' AND o.payment_status='PAID' AND o.rider_id IS NULL
+ AND (f.id IS NOT NULL OR o.tour_until IS NULL OR o.tour_until>statement_timestamp())
  AND (f.expires_at <= statement_timestamp() OR
      (f.id IS NULL AND coalesce(o.dispatch_after,o.updated_at) <= statement_timestamp()-interval '5 seconds'))
  ORDER BY coalesce(f.expires_at,o.dispatch_after,o.updated_at),o.id LIMIT 200`)

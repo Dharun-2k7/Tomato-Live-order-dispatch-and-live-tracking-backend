@@ -83,3 +83,33 @@ The previous opt-in dispatch, location, query plan and tracking checks were also
 ## Phase 9 · December 25, 2026
 
 Codex assisted with the three bonus designs, Go middleware, SQL migrations, priority and route calculations, simulator, regression and database checks, OpenAPI and learning guide. It used the existing Go, Gin, River, PostGIS and Docker environment and added golang.org/x/time/rate. The [verification notes](docs/phase-09.md#verification-notes) document failed attempts and measured local results. Benchmarks use synthetic actors and deterministic support fallback. No live AI key, paid infrastructure or remote load test was used. Review thresholds, proxy trust, ETA assumptions and shared-host trade-offs before deployment.
+
+## Phase 9.5 · Frontend development and integration
+
+For the storefront revision, Codex adapted familiar food discovery patterns from the user's Zomato and Swiggy references. The built-in image generation tool produced original food cutouts for the banner and category strip. Three additional menu photos come from Unsplash, with source links in the [artwork notes](docs/phase-09-5.md#artwork-and-map-policy). Codex added the shared FoodMenu component, category and price filters, saved dishes, cart controls and local Playwright tests. A failed test exposed a duplicate redirect after registration. The fix preserved the selected neighbourhood and dish, and the repeat order reached delivery.
+
+Codex inspected the existing Gin, River, JWT, PostGIS, support and SSE implementations and developed the UI, scoped read APIs, synthetic checkout and local browser tests. It used Playwright with synthetic local data and reviewed screenshots at desktop and phone sizes. The review led to map refitting on resize, smaller floating controls and cancellation visibility driven by the SSE status. The first browser selector and an OpenAPI method ordering issue were corrected. See the [guide and verification notes](docs/phase-09-5.md). The landing illustration is original SVG. Source links for the sample photos, map tiles and attribution are in the guide. No Gemini request, paid service, remote load test or production deployment was required.
+
+### Phase 9.5 · Registered delivery workflow · December 26, 2026
+
+Codex removed the guided frontend, added restaurant publication, menu pricing and checkout validation, and connected the storefront to registered kitchens and riders. It added migration 009, separated dispatch pools, limited address visibility, preserved checkout drafts and updated the API reference and walkthrough. The local Playwright suite used separate accounts, browser-supplied GPS positions and signed mock payments. It closed the test restaurant after delivery. A JSX error and an OpenAPI indentation error were fixed before rerunning checks. See [results and limitations](docs/phase-09-5.md#storefront-redesign-checks). No live payment, public deployment or paid service was used.
+
+### Phase 9.5 · 3D storefront revision · December 27, 2026
+
+Codex read the revised brief and inspected the existing frontend, schema, Go contracts and queue. It designed a Three.js burger with separate layers and procedural textures, modelled a pizza, fries, drink and scooter, and linked the animation to native scroll using React Three Fiber and ScrollTrigger. The mobile still is a local render of the model. The image generation tool produced nine supplementary category illustrations. See [asset credits](ASSETS.md) for photographs, rights and unverified author names.
+
+Codex added the restaurant and menu routes, local sample catalog, filters, favourites, delivery instructions and kitchen notes. It restored an explicitly labelled private tour using the existing isolated workspaces and signed provider path. No API keys were given to the frontend. A local browser supplied test GPS coordinates. The isolated admin test provisioned and removed a temporary login.
+
+Type checking, ESLint, builds, OpenAPI validation, Go tests and browser workflows ran locally. Visual review led to changes in lighting, cheese shape, pizza geometry, text spacing, mobile navigation, fallback and map layout. The font import, accessible search field, demo button matching and a whitespace-sensitive JSON assertion required fixes. See [verification notes](docs/phase-09-5.md#storefront-redesign-checks). No paid resource, real charge, live Gemini call, Git push or public deployment was involved.
+
+### Phase 9.5 checkout correction
+
+Codex reproduced RESTAURANT_NOT_FOUND with a disposable customer from the older shared practice signup. The same menu worked with a standard login. Codex added a failing integration test, allowed older password accounts to buy from published menus and used the restaurant to select payment, dispatch, surge and history behavior. No account migration was required.
+
+Go vet and the default Go suite passed with local PostGIS. Both account types returned the same order ID on retry. Headless Edge verified cart restoration, order creation, mock payment, cancellation and history with a practice login on the rebuilt local Docker app. The test orders on that app were cancelled. No real payments or public deployment occurred.
+
+### Phase 9.5 checkout recovery
+
+Codex added a customer-specific retry screen and changed the cart to preserve unavailable items until the customer removes them. It wrote a mobile Playwright test that changes a real local menu, simulates losing a submission and a committed response, then follows one order through payment, dispatch, tracking and delivery. The first run reopened the kitchen before the browser finished reloading. The test now waits for the closed state. A second visual pass placed the previous total alongside the updated bill.
+
+The isolated checkout test and the regular storefront shopping test passed in Edge. ESLint, TypeScript, Vite, Docker, Go build, vet, the default PostGIS suite and OpenAPI validation passed locally. Vite warned about the lazy 3D bundle size. The test used mock payment, simulated GPS and disabled external AI. The main local restaurant catalog remained available.

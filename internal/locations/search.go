@@ -16,6 +16,7 @@ const (
 )
 
 type Search struct {
+	Workspace    *string
 	Lat, Lng     float64
 	RadiusMeters float64
 	Limit        int
@@ -57,7 +58,7 @@ func Nearest(ctx context.Context, db Querier, query Search) ([]Candidate, error)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.Query(ctx, nearestSQL, q.Lng, q.Lat, q.RadiusMeters, q.Exclude, q.Limit)
+	rows, err := db.Query(ctx, nearestSQL, q.Lng, q.Lat, q.RadiusMeters, q.Exclude, q.Limit, q.Workspace)
 	if err != nil {
 		return nil, err
 	}

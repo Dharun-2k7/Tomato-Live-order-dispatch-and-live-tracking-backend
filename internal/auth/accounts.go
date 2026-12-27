@@ -38,7 +38,10 @@ func (c *Credentials) Valid() bool {
 		len(c.Password) >= 8 && len(c.Password) <= 72
 }
 
+const Practice = "00000000-0000-4000-8000-000000000001"
+
 type Registration struct {
+	Workspace *string `json:"-"`
 	Credentials
 	Role   string `json:"role"`
 	Pickup *Point `json:"pickup"`
@@ -66,8 +69,8 @@ func CreateAccount(ctx context.Context, pool *pgxpool.Pool, r Registration) (Use
 	}
 	user := User{Role: r.Role, Email: &r.Email}
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, "INSERT INTO users(email,password_hash,role) VALUES ($1,$2,$3) RETURNING id",
-			r.Email, string(hash), r.Role).Scan(&user.ID)
+		err := tx.QueryRow(ctx, "INSERT INTO users(email,password_hash,role,workspace) VALUES ($1,$2,$3,$4) RETURNING id",
+			r.Email, string(hash), r.Role, r.Workspace).Scan(&user.ID)
 		if err != nil {
 			return err
 		}

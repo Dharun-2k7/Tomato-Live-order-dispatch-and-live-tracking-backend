@@ -96,6 +96,8 @@ func orderError(c *gin.Context, err error) {
 		fail(c, 404, "ORDER_NOT_FOUND", "Order not found.")
 	case errors.Is(err, orders.ErrRestaurant):
 		fail(c, 404, "RESTAURANT_NOT_FOUND", "Restaurant not found.")
+	case errors.Is(err, orders.ErrMenu):
+		fail(c, 409, "MENU_CHANGED", "Check the delivery address and refresh the menu. This order could not be priced.")
 	case errors.Is(err, orders.ErrForbidden):
 		fail(c, 403, "FORBIDDEN", "Access denied.")
 	case errors.Is(err, orders.ErrTransition):

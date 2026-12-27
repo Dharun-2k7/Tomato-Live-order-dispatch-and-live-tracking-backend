@@ -6,6 +6,8 @@
 *.test
 coverage.out
 /reports/
+/frontend/node_modules/
+/frontend/dist/
 /simulator
 .idea/
 .vscode/
